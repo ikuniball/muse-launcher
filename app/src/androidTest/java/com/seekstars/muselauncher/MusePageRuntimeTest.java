@@ -60,6 +60,28 @@ public class MusePageRuntimeTest {
         return result.get();
     }
 
+    @Test public void cloudBrowserSkipsOnlyTheHangingAvcProbe() throws Exception {
+        eval("""
+                window.nativeChecks = 0;
+                window.VideoDecoder = {isConfigSupported(config) {
+                  if (this !== window.VideoDecoder) throw Error('lost receiver');
+                  nativeChecks++;
+                  return Promise.resolve({supported: true, config});
+                }};
+                """);
+        eval(CloudBrowserCompat.SCRIPT);
+        eval("""
+                const probe = {codec:'avc1.42401f', codedWidth:1920, codedHeight:1080,
+                               optimizeForLatency:true};
+                Promise.all([probe, {...probe, codec:'vp09.00.10.08'}, {...probe, codedWidth:1280},
+                    {...probe, optimizeForLatency:false}, {...probe, description:new Uint8Array(1)}]
+                  .map(config => VideoDecoder.isConfigSupported(config)))
+                  .then(results => window.compatResult = results.map(r => r.supported));
+                """);
+        assertEquals("[false,true,true,true,true]", eval("window.compatResult"));
+        assertEquals("4", eval("nativeChecks"));
+    }
+
     @Test public void hiddenChatKeepAliveOnlyMovesPointerAndPreservesDraft() throws Exception {
         eval("window.moves=0;window.actions=0;"
                 + "for(const type of ['pointermove','mousemove'])"

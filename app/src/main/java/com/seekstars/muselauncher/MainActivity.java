@@ -2288,6 +2288,7 @@ public class MainActivity extends AppCompatActivity {
             toast(getString(R.string.gs_webrtc_unavailable));
             return null;
         }
+        CloudBrowserCompat.install(wv);
 
         // 允许第三方 Cookie（muse.ai 空间 iframe 托管在 *.metaaiusercontent.com，默认禁用三方 Cookie 会导致空间打不开）
         try {
