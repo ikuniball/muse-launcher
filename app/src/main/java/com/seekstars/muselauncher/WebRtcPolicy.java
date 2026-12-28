@@ -17,13 +17,21 @@ final class WebRtcPolicy {
                   'mozRTCPeerConnection', 'RTCIceGatherer', 'RTCIceTransport',
                   'RTCDtlsTransport', 'RTCTransport'];
               const guarded = new WeakSet();
+              const seenFrames = new WeakSet();
               const define = Object.defineProperty;
               const describe = Object.getOwnPropertyDescriptor;
               const apply = Reflect.apply;
               const listen = EventTarget.prototype.addEventListener;
 
               function protectFrames(win) {
-                for (let i = 0; i < win.length; i++) protect(win[i]);
+                // 插入时仅处理新建的窗口，避免普通 DOM 更新反复访问跨域文档。
+                // 同一窗口后续导航仍由文档启动脚本、load 和 getter 按文档处理。
+                for (let i = 0, count = win.length; i < count; i++) {
+                  const child = win[i];
+                  if (!child || seenFrames.has(child)) continue;
+                  seenFrames.add(child);
+                  protect(child);
+                }
               }
 
               function onFrameLoad(event) {
@@ -70,15 +78,15 @@ final class WebRtcPolicy {
               }
 
               // 带 src/srcdoc 的帧在导航完成前也有一个同步可见的空白窗口。
-              // 仅在子窗口增加时检查，避免每次 DOM 更新都遍历页面。
+              // 替换和移动已有节点时子窗口总数可能不变，不能据此跳过新文档。
               function watchInsertion(win, proto, key, method = 'value') {
+                if (!proto) return;
                 const desc = describe(proto, key);
                 const original = desc?.[method];
                 if (!original || !desc.configurable) return;
                 define(proto, key, {...desc, [method]: function(...args) {
-                  const before = win.length;
                   const result = apply(original, this, args);
-                  if (win.length > before) protectFrames(win);
+                  if (win.length) protectFrames(win);
                   return result;
                 }});
               }
@@ -124,11 +132,27 @@ final class WebRtcPolicy {
                 for (const key of ['appendChild', 'insertBefore', 'replaceChild']) {
                   watchInsertion(win, win.Node.prototype, key);
                 }
-                for (const key of ['append', 'prepend', 'before', 'after', 'replaceWith',
-                    'replaceChildren', 'insertAdjacentElement', 'insertAdjacentHTML']) {
+                // Range 和混入的 DOM 方法由浏览器直接实现，不经过 Node 的包装。
+                for (const key of ['insertNode', 'surroundContents']) {
+                  watchInsertion(win, win.Range.prototype, key);
+                }
+                for (const type of [win.Element, win.Document, win.DocumentFragment]) {
+                  for (const key of ['append', 'prepend', 'replaceChildren']) {
+                    watchInsertion(win, type.prototype, key);
+                  }
+                }
+                for (const type of [win.Element, win.CharacterData, win.DocumentType]) {
+                  for (const key of ['before', 'after', 'replaceWith']) {
+                    watchInsertion(win, type.prototype, key);
+                  }
+                }
+                for (const key of ['insertAdjacentElement', 'insertAdjacentHTML']) {
                   watchInsertion(win, win.Element.prototype, key);
                 }
-                watchInsertion(win, win.Element.prototype, 'innerHTML', 'set');
+                for (const type of [win.Element, win.ShadowRoot]) {
+                  watchInsertion(win, type?.prototype, 'innerHTML', 'set');
+                  watchInsertion(win, type?.prototype, 'setHTMLUnsafe');
+                }
                 watchInsertion(win, win.Element.prototype, 'outerHTML', 'set');
               }
               protect(globalThis);

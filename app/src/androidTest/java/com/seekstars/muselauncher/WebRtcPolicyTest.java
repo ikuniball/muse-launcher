@@ -89,6 +89,44 @@ public class WebRtcPolicyTest {
         }
     }
 
+    @Test public void rangeInsertionAndSameCountReplacementAreProtectedImmediately() throws Exception {
+        String html = """
+                <body><script>
+                function frame() {
+                  const element = document.createElement('iframe');
+                  element.srcdoc = '<p>child</p>';
+                  return element;
+                }
+                function available() {
+                  if (frames.length !== 1) throw new Error('expected one frame');
+                  return typeof frames[0].RTCPeerConnection === 'function'
+                      || typeof frames[0].webkitRTCPeerConnection === 'function';
+                }
+                const range = document.createRange();
+                range.selectNodeContents(document.body);
+                range.collapse(false);
+                const first = frame();
+                range.insertNode(first);
+                const inserted = available();
+                const previous = frames[0];
+                const second = frame();
+                document.body.replaceChild(second, first);
+                const replaced = available();
+                const changed = previous !== frames[0];
+                second.replaceWith(frame());
+                const replacedAgain = available();
+                document.title = JSON.stringify([{inserted, replaced, changed, replacedAgain}]);
+                </script>
+                """;
+        for (boolean blocked : new boolean[]{true, false}) {
+            JSONObject results = new JSONArray(checkPage(blocked, html)).getJSONObject(0);
+            assertTrue(results.getBoolean("changed"));
+            for (String key : new String[]{"inserted", "replaced", "replacedAgain"}) {
+                assertEquals(key, !blocked, results.getBoolean(key));
+            }
+        }
+    }
+
     @Test public void appliesBeforeFirstScriptInPageAndCrossOriginFrame() throws Exception {
         String main = "<script>const rtc=typeof RTCPeerConnection==='function'||"
                 + "typeof webkitRTCPeerConnection==='function';"
