@@ -3355,6 +3355,18 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void onSpaceListChanged() {
+            mainHandler.post(() -> {
+                if (!uiResumed || isFinishing() || isDestroyed() || source != currentWebView
+                        || accountId != store.getCurrentId()) return;
+                readCurrentSpaceProjects();
+                // Empty-state text and card titles can arrive after the rows.
+                mainHandler.removeCallbacks(readSpaceProjects);
+                mainHandler.postDelayed(readSpaceProjects, 1500L);
+            });
+        }
+
+        @JavascriptInterface
         public void onTaskEvent(String json) {
             if (json == null || json.length() > 16_384) return;
             TaskBoardStore.ParsedTaskEvent ev = TaskBoardStore.parseEventJson(json);

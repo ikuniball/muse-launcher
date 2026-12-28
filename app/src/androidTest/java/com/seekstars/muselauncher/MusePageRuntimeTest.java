@@ -99,6 +99,62 @@ public class MusePageRuntimeTest {
         projects.forget(a.id);
     }
 
+    @Test public void deletedSpaceStaysOutOfDrawerAndSearchWhenOldTabsAreStillMounted() throws Exception {
+        Context c = AndroidTestSupport.targetContext();
+        MuseSpaceProjects projects = new MuseSpaceProjects(c.getSharedPreferences("test_space", Context.MODE_PRIVATE));
+        Account a = new Account(43, "A");
+        a.logged = true;
+        projects.forget(a.id);
+        eval("document.body.innerHTML='<span id=one-title>Old</span><span id=two-title>Keep</span>"
+                + "<button id=one data-pel-click=library_space_row_click aria-labelledby=one-title></button>"
+                + "<button id=two data-pel-click=library_space_row_click aria-labelledby=two-title></button>"
+                + "<button data-pel-click=space_tab_click aria-label=Old></button>"
+                + "<button data-pel-click=space_tab_click aria-label=Keep></button>'");
+        assertTrue(projects.update(a, eval(MuseSpaceProjects.READ)));
+        eval("document.getElementById('one').remove()");
+        assertTrue(projects.update(a, eval(MuseSpaceProjects.READ)));
+        eval("history.replaceState({},'', '/thread/fixture')");
+        projects.update(a, eval(MuseSpaceProjects.READ));
+        assertEquals("Keep", projects.names(a));
+        assertFalse(projects.matches(a, "old"));
+        eval("history.replaceState({},'', '/library/artifacts');document.getElementById('two').remove();"
+                + "document.body.insertAdjacentHTML('beforeend','<p>还没有创建任何空间。</p>')");
+        assertTrue(projects.update(a, eval(MuseSpaceProjects.READ)));
+        eval("history.replaceState({},'', '/thread/fixture')");
+        projects.update(a, eval(MuseSpaceProjects.READ));
+        assertEquals("", projects.names(a));
+        assertFalse(projects.matches(a, "keep"));
+        projects.forget(a.id);
+    }
+
+    @Test public void navigationDeleteRemovesOnlyTheDisappearingSpace() throws Exception {
+        Context c = AndroidTestSupport.targetContext();
+        MuseSpaceProjects projects = new MuseSpaceProjects(c.getSharedPreferences("test_space", Context.MODE_PRIVATE));
+        Account a = new Account(44, "A");
+        a.logged = true;
+        projects.forget(a.id);
+        eval("history.replaceState({},'', '/thread/fixture');"
+                + "document.body.innerHTML='<button id=del>删除空间</button><button id=cancel>取消</button>"
+                + "<button id=one data-pel-click=space_tab_click aria-label=One></button>"
+                + "<button id=two data-pel-click=space_tab_click aria-label=Two></button>'");
+        assertTrue(projects.update(a, eval(MuseSpaceProjects.READ)));
+        eval("document.getElementById('del').click()");
+        assertFalse(projects.update(a, eval(MuseSpaceProjects.READ)));
+        eval("document.getElementById('one').remove()");
+        assertTrue(projects.update(a, eval(MuseSpaceProjects.READ)));
+        assertEquals("Two", projects.names(a));
+        eval("document.getElementById('del').click();document.getElementById('cancel').click();"
+                + "window.lastTab=document.getElementById('two');lastTab.remove()");
+        assertFalse(projects.update(a, eval(MuseSpaceProjects.READ)));
+        assertEquals("Two", projects.names(a));
+        eval("document.body.appendChild(lastTab)");
+        projects.update(a, eval(MuseSpaceProjects.READ));
+        eval("document.getElementById('del').click();document.getElementById('two').remove()");
+        assertTrue(projects.update(a, eval(MuseSpaceProjects.READ)));
+        assertEquals("", projects.names(a));
+        projects.forget(a.id);
+    }
+
     @Test public void quotaSignalRequiresASendAndIgnoresReplayedWarnings() throws Exception {
         eval("window.events=[];window.MusePool={onPoolEvent:s=>events.push(s)};"
                 + MergedPoolBridgeHelper.buildStartBridgeScript("group", "Group", 1));
