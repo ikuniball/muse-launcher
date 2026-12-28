@@ -127,6 +127,36 @@ public class WebRtcPolicyTest {
         }
     }
 
+    @Test public void initialMarkupAndCrossDocumentInsertionsAreProtected() throws Exception {
+        String html = """
+                <body><iframe srcdoc="<p>initial</p>"></iframe><script>
+                function available(child) {
+                  return typeof child.RTCPeerConnection === 'function'
+                      || typeof child.webkitRTCPeerConnection === 'function';
+                }
+                const markup = available(frames[0]);
+                const child = frames[0].document;
+                const host = document.createElement('div');
+                child.body.appendChild(host);
+                const nested = document.createElement('iframe');
+                nested.srcdoc = '<p>nested</p>';
+                host.appendChild(nested);
+                const adopted = available(frames[0][0]);
+                const other = document.createElement('iframe');
+                other.srcdoc = '<p>other</p>';
+                Node.prototype.appendChild.call(child.body, other);
+                const borrowed = available(frames[0][1]);
+                document.title = JSON.stringify([{markup, adopted, borrowed}]);
+                </script>
+                """;
+        for (boolean blocked : new boolean[]{true, false}) {
+            JSONObject results = new JSONArray(checkPage(blocked, html)).getJSONObject(0);
+            for (String key : new String[]{"markup", "adopted", "borrowed"}) {
+                assertEquals(key, !blocked, results.getBoolean(key));
+            }
+        }
+    }
+
     @Test public void appliesBeforeFirstScriptInPageAndCrossOriginFrame() throws Exception {
         String main = "<script>const rtc=typeof RTCPeerConnection==='function'||"
                 + "typeof webkitRTCPeerConnection==='function';"
