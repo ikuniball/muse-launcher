@@ -79,14 +79,19 @@ final class WebRtcPolicy {
 
               // 带 src/srcdoc 的帧在导航完成前也有一个同步可见的空白窗口。
               // 替换和移动已有节点时子窗口总数可能不变，不能据此跳过新文档。
-              function watchInsertion(win, proto, key, method = 'value') {
+              function watchInsertion(proto, key, method = 'value') {
                 if (!proto) return;
                 const desc = describe(proto, key);
                 const original = desc?.[method];
                 if (!original || !desc.configurable) return;
+                const range = key === 'insertNode' || key === 'surroundContents';
                 define(proto, key, {...desc, [method]: function(...args) {
                   const result = apply(original, this, args);
-                  if (win.length) protectFrames(win);
+                  // 节点可以被其他文档接收，原型所在的窗口未必是插入目标。
+                  const target = range ? this.commonAncestorContainer : this;
+                  // replaceWith 和 outerHTML 返回时目标自身可能已经离开文档。
+                  const owner = (target.ownerDocument || target).defaultView;
+                  if (owner?.length) protectFrames(owner);
                   return result;
                 }});
               }
@@ -114,6 +119,19 @@ final class WebRtcPolicy {
                 // 在页面的 onload 回调前处理空白帧，包括通过 window.frames 访问的帧。
                 listenForFrameLoads(doc);
                 watchRewrites(win);
+                // 初始 HTML 的解析不经过 DOM 插入方法。解析器执行后续脚本前，
+                // 在微任务检查点处理已经出现、还在等待导航的窗口。
+                if (doc.readyState === 'loading') {
+                  const observer = new MutationObserver(() => {
+                    if (doc.defaultView !== win) {
+                      observer.disconnect();
+                      return;
+                    }
+                    if (win.length) protectFrames(win);
+                    if (doc.readyState !== 'loading') observer.disconnect();
+                  });
+                  observer.observe(doc, {childList: true, subtree: true});
+                }
 
                 // 同步读取时不能等 MutationObserver 回调。保留原生 getter 的返回值和跨域行为。
                 for (const type of [win.HTMLIFrameElement, win.HTMLFrameElement]) {
@@ -130,30 +148,30 @@ final class WebRtcPolicy {
                   }
                 }
                 for (const key of ['appendChild', 'insertBefore', 'replaceChild']) {
-                  watchInsertion(win, win.Node.prototype, key);
+                  watchInsertion(win.Node.prototype, key);
                 }
                 // Range 和混入的 DOM 方法由浏览器直接实现，不经过 Node 的包装。
                 for (const key of ['insertNode', 'surroundContents']) {
-                  watchInsertion(win, win.Range.prototype, key);
+                  watchInsertion(win.Range.prototype, key);
                 }
                 for (const type of [win.Element, win.Document, win.DocumentFragment]) {
                   for (const key of ['append', 'prepend', 'replaceChildren']) {
-                    watchInsertion(win, type.prototype, key);
+                    watchInsertion(type.prototype, key);
                   }
                 }
                 for (const type of [win.Element, win.CharacterData, win.DocumentType]) {
                   for (const key of ['before', 'after', 'replaceWith']) {
-                    watchInsertion(win, type.prototype, key);
+                    watchInsertion(type.prototype, key);
                   }
                 }
                 for (const key of ['insertAdjacentElement', 'insertAdjacentHTML']) {
-                  watchInsertion(win, win.Element.prototype, key);
+                  watchInsertion(win.Element.prototype, key);
                 }
                 for (const type of [win.Element, win.ShadowRoot]) {
-                  watchInsertion(win, type?.prototype, 'innerHTML', 'set');
-                  watchInsertion(win, type?.prototype, 'setHTMLUnsafe');
+                  watchInsertion(type?.prototype, 'innerHTML', 'set');
+                  watchInsertion(type?.prototype, 'setHTMLUnsafe');
                 }
-                watchInsertion(win, win.Element.prototype, 'outerHTML', 'set');
+                watchInsertion(win.Element.prototype, 'outerHTML', 'set');
               }
               protect(globalThis);
             })();
