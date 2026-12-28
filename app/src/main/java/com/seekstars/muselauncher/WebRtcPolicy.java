@@ -33,21 +33,35 @@ final class WebRtcPolicy {
                 }
               }
 
+              function listenForFrameLoads(doc) {
+                apply(listen, doc, ['load', onFrameLoad, true]);
+              }
+
               // open 会清空监听器但复用 Document。write/writeln 也能隐式打开新文档，
               // 解析器创建的帧不经过 DOM 插入方法，重写前后帧数还可能相同。
               function watchRewrites(win) {
                 const proto = win.Document.prototype;
+                const write = proto.write;
                 for (const key of ['open', 'write', 'writeln']) {
                   const desc = describe(proto, key);
                   if (!desc?.value || !desc.configurable) continue;
                   define(proto, key, {...desc, value: function(...args) {
+                    // 隐式重写时，首个帧的 load 可能在原生写入返回前同步触发。
+                    // 先用空串让浏览器自行决定是否打开文档，保留异步脚本写入限制。
+                    // 有默认 Trusted Types 策略或需要参数转换时只执行原调用，
+                    // 避免重复触发页面策略，或在参数转换失败前清空旧页面。
+                    if (key !== 'open' && this.readyState !== 'loading' && this.defaultView
+                        && !this.defaultView.trustedTypes?.defaultPolicy
+                        && args.every(arg => typeof arg === 'string')) {
+                      apply(write, this, ['']);
+                      listenForFrameLoads(this);
+                    }
                     const result = apply(desc.value, this, args);
                     // 三参数 open 是 window.open 的别名。
                     if (key === 'open' && result !== this) return result;
                     const owner = this.defaultView;
                     if (owner) {
-                      // 同一个捕获回调可重复注册，避免重复包装原型。
-                      apply(listen, this, ['load', onFrameLoad, true]);
+                      listenForFrameLoads(this);
                       protectFrames(owner);
                     }
                     return result;
@@ -90,7 +104,7 @@ final class WebRtcPolicy {
                 }
 
                 // 在页面的 onload 回调前处理空白帧，包括通过 window.frames 访问的帧。
-                apply(listen, doc, ['load', onFrameLoad, true]);
+                listenForFrameLoads(doc);
                 watchRewrites(win);
 
                 // 同步读取时不能等 MutationObserver 回调。保留原生 getter 的返回值和跨域行为。

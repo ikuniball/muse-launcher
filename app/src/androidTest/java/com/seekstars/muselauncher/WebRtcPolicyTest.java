@@ -8,6 +8,8 @@ import android.webkit.WebViewClient;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -55,29 +57,36 @@ public class WebRtcPolicyTest {
         String html = """
                 <body><script>
                 window.onload = () => setTimeout(() => {
-                  const results = [];
-                  function checkFrame() {
+                  function available() {
                     const child = frames[0];
-                    results.push(typeof child.RTCPeerConnection === 'function'
-                        || typeof child.webkitRTCPeerConnection === 'function');
+                    return typeof child.RTCPeerConnection === 'function'
+                        || typeof child.webkitRTCPeerConnection === 'function';
                   }
+                  const results = {};
+                  window.recordLoad = key => { results[key] = available(); };
                   const opened = document.open();
-                  results.push(opened === document);
-                  document.write('<iframe></iframe>');
-                  checkFrame();
+                  results.sameDocument = opened === document;
+                  document.write(`<iframe onload="recordLoad('explicitLoad')"></iframe>`);
+                  results.explicitRead = available();
                   document.close();
                   // 第二次由 writeln 隐式重写，帧数不变，但窗口已更换。
                   const first = frames[0];
-                  document.writeln('<iframe></iframe>');
-                  results.push(frames.length === 1 && frames[0] !== first);
-                  checkFrame();
+                  document.writeln(`<iframe onload="recordLoad('implicitLoad')"></iframe>`);
+                  results.replaced = frames.length === 1 && frames[0] !== first;
+                  results.implicitRead = available();
                   document.close();
-                  document.title = JSON.stringify(results);
+                  document.title = JSON.stringify([results]);
                 }, 0);
                 </script>
                 """;
-        assertEquals("[true,false,true,false]", checkPage(true, html));
-        assertEquals("[true,true,true,true]", checkPage(false, html));
+        for (boolean blocked : new boolean[]{true, false}) {
+            JSONObject results = new JSONArray(checkPage(blocked, html)).getJSONObject(0);
+            assertTrue(results.getBoolean("sameDocument"));
+            assertTrue(results.getBoolean("replaced"));
+            for (String key : new String[]{"explicitLoad", "explicitRead", "implicitLoad", "implicitRead"}) {
+                assertEquals(key, !blocked, results.getBoolean(key));
+            }
+        }
     }
 
     @Test public void appliesBeforeFirstScriptInPageAndCrossOriginFrame() throws Exception {
