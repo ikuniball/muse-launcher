@@ -51,6 +51,35 @@ public class WebRtcPolicyTest {
         assertEquals("[true,true,true,true,true,true,true]", checkPage(false, html));
     }
 
+    @Test public void parserFramesStayProtectedAcrossDocumentRewrites() throws Exception {
+        String html = """
+                <body><script>
+                window.onload = () => setTimeout(() => {
+                  const results = [];
+                  function checkFrame() {
+                    const child = frames[0];
+                    results.push(typeof child.RTCPeerConnection === 'function'
+                        || typeof child.webkitRTCPeerConnection === 'function');
+                  }
+                  const opened = document.open();
+                  results.push(opened === document);
+                  document.write('<iframe></iframe>');
+                  checkFrame();
+                  document.close();
+                  // 第二次由 writeln 隐式重写，帧数不变，但窗口已更换。
+                  const first = frames[0];
+                  document.writeln('<iframe></iframe>');
+                  results.push(frames.length === 1 && frames[0] !== first);
+                  checkFrame();
+                  document.close();
+                  document.title = JSON.stringify(results);
+                }, 0);
+                </script>
+                """;
+        assertEquals("[true,false,true,false]", checkPage(true, html));
+        assertEquals("[true,true,true,true]", checkPage(false, html));
+    }
+
     @Test public void appliesBeforeFirstScriptInPageAndCrossOriginFrame() throws Exception {
         String main = "<script>const rtc=typeof RTCPeerConnection==='function'||"
                 + "typeof webkitRTCPeerConnection==='function';"
