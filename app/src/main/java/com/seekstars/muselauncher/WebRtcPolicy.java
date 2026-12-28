@@ -20,6 +20,40 @@ final class WebRtcPolicy {
               const define = Object.defineProperty;
               const describe = Object.getOwnPropertyDescriptor;
               const apply = Reflect.apply;
+              const listen = EventTarget.prototype.addEventListener;
+
+              function protectFrames(win) {
+                for (let i = 0; i < win.length; i++) protect(win[i]);
+              }
+
+              function onFrameLoad(event) {
+                const frame = event.target;
+                if (frame?.localName === 'iframe' || frame?.localName === 'frame') {
+                  protect(frame.contentWindow);
+                }
+              }
+
+              // open 会清空监听器但复用 Document。write/writeln 也能隐式打开新文档，
+              // 解析器创建的帧不经过 DOM 插入方法，重写前后帧数还可能相同。
+              function watchRewrites(win) {
+                const proto = win.Document.prototype;
+                for (const key of ['open', 'write', 'writeln']) {
+                  const desc = describe(proto, key);
+                  if (!desc?.value || !desc.configurable) continue;
+                  define(proto, key, {...desc, value: function(...args) {
+                    const result = apply(desc.value, this, args);
+                    // 三参数 open 是 window.open 的别名。
+                    if (key === 'open' && result !== this) return result;
+                    const owner = this.defaultView;
+                    if (owner) {
+                      // 同一个捕获回调可重复注册，避免重复包装原型。
+                      apply(listen, this, ['load', onFrameLoad, true]);
+                      protectFrames(owner);
+                    }
+                    return result;
+                  }});
+                }
+              }
 
               // 带 src/srcdoc 的帧在导航完成前也有一个同步可见的空白窗口。
               // 仅在子窗口增加时检查，避免每次 DOM 更新都遍历页面。
@@ -30,9 +64,7 @@ final class WebRtcPolicy {
                 define(proto, key, {...desc, [method]: function(...args) {
                   const before = win.length;
                   const result = apply(original, this, args);
-                  if (win.length > before) {
-                    for (let i = 0; i < win.length; i++) protect(win[i]);
-                  }
+                  if (win.length > before) protectFrames(win);
                   return result;
                 }});
               }
@@ -58,12 +90,8 @@ final class WebRtcPolicy {
                 }
 
                 // 在页面的 onload 回调前处理空白帧，包括通过 window.frames 访问的帧。
-                doc.addEventListener('load', event => {
-                  const frame = event.target;
-                  if (frame?.localName === 'iframe' || frame?.localName === 'frame') {
-                    protect(frame.contentWindow);
-                  }
-                }, true);
+                apply(listen, doc, ['load', onFrameLoad, true]);
+                watchRewrites(win);
 
                 // 同步读取时不能等 MutationObserver 回调。保留原生 getter 的返回值和跨域行为。
                 for (const type of [win.HTMLIFrameElement, win.HTMLFrameElement]) {
