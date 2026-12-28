@@ -56,12 +56,19 @@ final class WebRtcPolicy {
                   define(proto, key, {...desc, value: function(...args) {
                     // 隐式重写时，首个帧的 load 可能在原生写入返回前同步触发。
                     // 先用空串让浏览器自行决定是否打开文档，保留异步脚本写入限制。
-                    // 有默认 Trusted Types 策略或需要参数转换时只执行原调用，
-                    // 避免重复触发页面策略，或在参数转换失败前清空旧页面。
-                    if (key !== 'open' && this.readyState !== 'loading' && this.defaultView
-                        && !this.defaultView.trustedTypes?.defaultPolicy
-                        && args.every(arg => typeof arg === 'string')) {
-                      apply(write, this, ['']);
+                    // 先完成 DOMString 转换，避免重复调用 toString 或在转换失败前清空页面。
+                    // 保留 TrustedHTML 的类型，不重复调用站点的默认转换策略。
+                    if (key !== 'open' && this.readyState !== 'loading' && this.defaultView) {
+                      const types = this.defaultView.trustedTypes;
+                      let trusted = args.length > 0;
+                      for (let i = 0; i < args.length; i++) {
+                        if (types?.isHTML(args[i])) continue;
+                        trusted = false;
+                        args[i] = ''.concat(args[i]);
+                      }
+                      if (trusted || !types?.defaultPolicy) {
+                        apply(write, this, [trusted ? types.emptyHTML : '']);
+                      }
                       listenForFrameLoads(this);
                     }
                     const result = apply(desc.value, this, args);
@@ -75,6 +82,44 @@ final class WebRtcPolicy {
                     return result;
                   }});
                 }
+              }
+
+              // define 时浏览器会保存组件回调。插入子树时该回调可能先于插入方法返回。
+              // 只在注册期间替换数据属性，保留构造器、回调接收者和原型描述符。
+              function watchConnections(win) {
+                const registry = win.CustomElementRegistry?.prototype;
+                if (!registry) return;
+                const desc = describe(registry, 'define');
+                if (!desc?.configurable) return;
+                define(registry, 'define', {...desc, value: function(...args) {
+                  const proto = args[1]?.prototype;
+                  const key = 'connectedCallback';
+                  const own = proto && describe(proto, key);
+                  let callback = own;
+                  for (let obj = proto; obj && !callback;) {
+                    obj = Object.getPrototypeOf(obj);
+                    if (obj) callback = describe(obj, key);
+                  }
+                  if (typeof callback?.value !== 'function' ||
+                      (own ? !own.configurable : !Object.isExtensible(proto))) {
+                    return apply(desc.value, this, args);
+                  }
+                  function connected(...values) {
+                    const owner = this.ownerDocument?.defaultView;
+                    if (owner?.length) protectFrames(owner);
+                    return apply(callback.value, this, values);
+                  }
+                  define(proto, key, {...callback, configurable: true, value: connected});
+                  try {
+                    return apply(desc.value, this, args);
+                  } finally {
+                    const current = describe(proto, key);
+                    if (current?.configurable && current.value === connected) {
+                      if (own) define(proto, key, own);
+                      else delete proto[key];
+                    }
+                  }
+                }});
               }
 
               // 带 src/srcdoc 的帧在导航完成前也有一个同步可见的空白窗口。
@@ -119,6 +164,7 @@ final class WebRtcPolicy {
                 // 在页面的 onload 回调前处理空白帧，包括通过 window.frames 访问的帧。
                 listenForFrameLoads(doc);
                 watchRewrites(win);
+                watchConnections(win);
                 // 初始 HTML 的解析不经过 DOM 插入方法。解析器执行后续脚本前，
                 // 在微任务检查点处理已经出现、还在等待导航的窗口。
                 if (doc.readyState === 'loading') {

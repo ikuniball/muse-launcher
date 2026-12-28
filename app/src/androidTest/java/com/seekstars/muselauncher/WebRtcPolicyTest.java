@@ -75,6 +75,13 @@ public class WebRtcPolicyTest {
                   results.replaced = frames.length === 1 && frames[0] !== first;
                   results.implicitRead = available();
                   document.close();
+                  let conversions = 0;
+                  const wrapped = new String(`<iframe onload="recordLoad('wrappedLoad')"></iframe>`);
+                  wrapped.toString = function() { conversions++; return this.valueOf(); };
+                  document.write(wrapped);
+                  results.conversions = conversions;
+                  results.wrappedRead = available();
+                  document.close();
                   document.title = JSON.stringify([results]);
                 }, 0);
                 </script>
@@ -83,7 +90,9 @@ public class WebRtcPolicyTest {
             JSONObject results = new JSONArray(checkPage(blocked, html)).getJSONObject(0);
             assertTrue(results.getBoolean("sameDocument"));
             assertTrue(results.getBoolean("replaced"));
-            for (String key : new String[]{"explicitLoad", "explicitRead", "implicitLoad", "implicitRead"}) {
+            assertEquals(1, results.getInt("conversions"));
+            for (String key : new String[]{"explicitLoad", "explicitRead", "implicitLoad", "implicitRead",
+                    "wrappedLoad", "wrappedRead"}) {
                 assertEquals(key, !blocked, results.getBoolean(key));
             }
         }
@@ -154,6 +163,41 @@ public class WebRtcPolicyTest {
             for (String key : new String[]{"markup", "adopted", "borrowed"}) {
                 assertEquals(key, !blocked, results.getBoolean(key));
             }
+        }
+    }
+
+    @Test public void protectionPrecedesCustomElementConnection() throws Exception {
+        String html = """
+                <body><script>
+                const results = {calls: 0};
+                class ConnectionCheck extends HTMLElement {
+                  connectedCallback() {
+                    results.calls++;
+                    results.receiver = this === element;
+                    results.available = typeof frames[0].RTCPeerConnection === 'function'
+                        || typeof frames[0].webkitRTCPeerConnection === 'function';
+                  }
+                }
+                const callback = ConnectionCheck.prototype.connectedCallback;
+                customElements.define('connection-check', ConnectionCheck);
+                results.unchanged = callback === ConnectionCheck.prototype.connectedCallback;
+                results.registered = customElements.get('connection-check') === ConnectionCheck;
+                const element = document.createElement('connection-check');
+                const container = document.createElement('div');
+                const frame = document.createElement('iframe');
+                frame.srcdoc = '<p>content</p>';
+                container.append(frame, element);
+                document.body.appendChild(container);
+                document.title = JSON.stringify([results]);
+                </script>
+                """;
+        for (boolean blocked : new boolean[]{true, false}) {
+            JSONObject results = new JSONArray(checkPage(blocked, html)).getJSONObject(0);
+            assertEquals(1, results.getInt("calls"));
+            assertTrue(results.getBoolean("receiver"));
+            assertTrue(results.getBoolean("unchanged"));
+            assertTrue(results.getBoolean("registered"));
+            assertEquals(!blocked, results.getBoolean("available"));
         }
     }
 
