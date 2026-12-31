@@ -160,29 +160,48 @@ public final class MergedPoolBridgeHelper {
                 + "  if(lp>=0&&/(?:剩余|还剩|remaining|\\bleft\\b)/i.test(usageLabel))return 100-lp;"
                 + "  return lp>=0?lp:np;"
                 + "}"
-                + "function parseMonthDayText(txt){"
-                + "  if(!txt)return 0;var s=String(txt);var now=new Date(),mo=-1,dy=-1;"
-                + "  var mZh=s.match(/(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*日/);"
-                + "  if(mZh){mo=parseInt(mZh[1],10);dy=parseInt(mZh[2],10);}"
-                + "  if(mo<1){var ms={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};"
-                + "    var mEn=s.match(/\\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+(\\d{1,2})\\b/i);"
-                + "    if(mEn){mo=ms[mEn[1].toLowerCase().slice(0,3)]||-1;dy=parseInt(mEn[2],10);}"
-                + "  }"
-                + "  if(mo<1||mo>12||dy<1||dy>31)return 0;"
-                + "  var y=now.getFullYear();var d=new Date(y,mo-1,dy,23,59,59);"
-                + "  if(d.getTime()<now.getTime())d=new Date(y+1,mo-1,dy,23,59,59);if(d.getTime()-now.getTime()>8*86400000)return 0;"
-                + "  return d.getTime();"
-                + "}"
-                + "function parseResetVal(v){"
-                + "  if(typeof v==='number'&&isFinite(v)&&v>0)return v<100000000000?Math.round(v*1000):Math.round(v);"
-                + "  if(typeof v==='string'&&v.trim()){"
-                + "    var s=v.trim();if(s.indexOf('$D')===0)s=s.slice(2);"
-                + "    if(/^\\d{10,13}$/.test(s)){var n=parseInt(s,10);return n<100000000000?n*1000:n;}"
-                + "    if(!/\\d{4}/.test(s))return parseMonthDayText(s);var dp=Date.parse(s);if(isFinite(dp)&&dp>0)return Math.round(dp);"
-                + "    return parseMonthDayText(s);"
-                + "  }"
-                + "  return 0;"
-                + "}"
+                + """
+                function parseResetVal(v) {
+                  if (typeof v === 'number' && isFinite(v) && v > 0)
+                    return v < 100000000000 ? Math.round(v * 1000) : Math.round(v);
+                  if (typeof v !== 'string') return 0;
+                  const s = v.trim().replace(/^\\$D/, '');
+                  if (/^\\d{10,13}$/.test(s)) return parseResetVal(Number(s));
+                  // Date.parse also accepts dates without a clock, implicitly adding midnight.
+                  if (/\\b\\d{4}\\b/.test(s) && /(?:^|[T\\s])\\d{1,2}:\\d{2}/i.test(s)) {
+                    const ms = Date.parse(s);
+                    if (ms > 0) return ms;
+                  }
+
+                  // Localized labels must contain an actual time. A date alone says nothing
+                  // about the reset hour and must not overwrite a previously observed deadline.
+                  const zh = s.match(/(?:(\\d{4})年\\s*)?(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*日/);
+                  const en = !zh && s.match(/\\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+(\\d{1,2})\\b(?:,?\\s+(\\d{4}))?/i);
+                  const date = zh || en;
+                  if (!date) return 0;
+                  const tail = s.slice(date.index + date[0].length);
+                  const time = tail.match(/^[\\s,，]*(?:at\\s+)?(上午|下午)?\\s*(\\d{1,2})[:：](\\d{2})(?:[:：](\\d{2}))?\\s*(am|pm)?\\s*(?:重置|刷新)?[。.]?\\s*$/i);
+                  if (!time) return 0;
+                  let hour = Number(time[2]);
+                  const minute = Number(time[3]), second = Number(time[4] || 0);
+                  if (time[1] || time[5]) {
+                    if (hour < 1 || hour > 12) return 0;
+                    hour = hour % 12 + (/^(下午|pm)$/i.test(time[1] || time[5]) ? 12 : 0);
+                  }
+                  if (hour > 23 || minute > 59 || second > 59) return 0;
+                  const year = zh ? zh[1] : en[3];
+                  const months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+                  const month = zh ? Number(zh[2]) - 1 : months.indexOf(en[1].toLowerCase());
+                  const day = Number(zh ? zh[3] : en[2]);
+                  const now = new Date();
+                  let y = year ? Number(year) : now.getFullYear();
+                  if (!year && month < now.getMonth()) y++;
+                  const d = new Date(y, month, day, hour, minute, second);
+                  if (d.getMonth() !== month || d.getDate() !== day || d.getHours() !== hour) return 0;
+                  const delta = d - now;
+                  return delta > 0 && delta <= 8 * 86400000 ? d.getTime() : 0;
+                }
+                """
                 + "function resolveResetMs(u,sub){"
                 + "  var cands=[u.resetsAt,u.resetAt,u.nextResetAt,u.periodEnd,u.windowEndsAt,u.resetTime,sub.resetsAt,sub.resetAt,sub.usageResetAt,sub.weeklyResetAt,sub.usageRowSubtitle,sub.usageRowSubLabel,sub.usageRowDescription,u.resetLabel,u.subtitle];"
                 + "  for(var i=0;i<cands.length;i++){var ms=parseResetVal(cands[i]);if(ms>0)return ms;}"
@@ -221,8 +240,8 @@ public final class MergedPoolBridgeHelper {
                 + "  var wm=section.match(/(?:周限额|每周限额|Weekly\\s+limit|使用情况|Usage)[\\s\\S]{0,140}?(已使用\\s*\\d+(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?%\\s*used)/i);"
                 + "  if(!wm)return false;"
                 + "  var pct=resolveUsedPct(-1,wm[1]);if(pct<0)return false;"
-                + "  var rm=section.match(/(?:周限额重置时间|重置时间|Resets?|Refreshes?)[：:\\s]{0,8}([^\\n]{2,30})/i);"
-                + "  emit({type:'QUOTA_STATUS',displayOnly:true,weeklyPercentUsed:pct,weeklyQuotaStatus:'',weeklyResetAtMs:rm?parseMonthDayText(rm[1]):0});"
+                + "  var rm=section.match(/(?:周限额重置时间|重置时间|Resets?|Refreshes?)[：:\\s]{0,8}([^\\n]{2,64})/i);"
+                + "  emit({type:'QUOTA_STATUS',displayOnly:true,weeklyPercentUsed:pct,weeklyQuotaStatus:'',weeklyResetAtMs:rm?parseResetVal(rm[1]):0});"
                 + "  return true;"
                 + "}"
                 + "async function discoverSubActionId(f,old){"

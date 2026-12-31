@@ -1,5 +1,8 @@
 package com.seekstars.muselauncher;
 
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -27,15 +30,13 @@ final class WeeklyQuotaCache {
 
     void record(long id, int remaining, long resetAt, long now) {
         if (resetAt > 0 && resetAt <= now) return;
-        long previousReset = prefs.getLong(id + ".reset", 0);
         if (remaining < 0 || remaining > 100) {
             // A partial response can supply a countdown, but must not replace a usable percentage.
             long checked = prefs.getLong(id + ".checked", 0);
+            long previousReset = prefs.getLong(id + ".reset", 0);
             if (resetAt <= now || checked == -1 || (checked > 0
                     && expiry(checked, previousReset) > now && prefs.getLong(id + ".remaining", -1) >= 0)) return;
             remaining = -1;
-        } else if (resetAt <= 0 && previousReset > now) {
-            resetAt = previousReset;
         }
         write(id, remaining, resetAt, now);
     }
@@ -44,7 +45,11 @@ final class WeeklyQuotaCache {
         String key = id + ".";
         Map<String, Object> values = new HashMap<>();
         values.put(key + "remaining", (long) remaining);
-        values.put(key + "reset", resetAt);
+        // A percentage-only update must not turn a legacy date estimate into an exact time.
+        if (resetAt > 0 || now == -1 || prefs.getLong(key + "reset", 0) <= now) {
+            values.put(key + "reset", resetAt);
+            values.put(key + "resetConfirmed", resetAt > 0);
+        }
         values.put(key + "checked", now);
         prefs.putAll(values);
     }
@@ -58,12 +63,18 @@ final class WeeklyQuotaCache {
         return reset > 0 ? reset : checked + WEEK_MS;
     }
 
+    private static boolean isEndOfDay(long reset) {
+        return reset % 60_000L == 59_000L && Instant.ofEpochMilli(reset)
+                .atZone(ZoneId.systemDefault()).toLocalTime().equals(LocalTime.of(23, 59, 59));
+    }
+
     Snapshot read(Account account, MergedPoolStore.PoolMemberStats member, long now) {
         if (!account.logged) return Snapshot.UNKNOWN;
         String key = account.id + ".";
         long checked = prefs.getLong(key + "checked", 0);
         if (checked == -1) return Snapshot.UNKNOWN;
-        long reset = prefs.getLong(key + "reset", 0);
+        long cachedReset = prefs.getLong(key + "reset", 0);
+        long reset = cachedReset;
         int remaining = (int) prefs.getLong(key + "remaining", -1);
         if (member != null && member.quotaCheckedAtMs > checked) {
             int candidate = MergedPoolBridgeHelper.remainingWeeklyQuota(member.weeklyPercentUsed,
@@ -76,6 +87,11 @@ final class WeeklyQuotaCache {
         }
         long expiry = expiry(checked, reset);
         if (checked <= 0 || expiry <= now) return Snapshot.UNKNOWN;
+        // Older versions guessed 23:59:59 local time for month/day labels. Keep the
+        // old expiry for the ring, but only show that time once a new probe confirms it.
+        if (isEndOfDay(reset) && (reset != cachedReset || !prefs.getBoolean(key + "resetConfirmed", false))) {
+            reset = 0;
+        }
         return new Snapshot(remaining, reset, expiry);
     }
 }

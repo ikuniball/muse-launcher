@@ -1,6 +1,8 @@
 package com.seekstars.muselauncher;
 
 import org.junit.Test;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import static org.junit.Assert.*;
 
 public class WeeklyQuotaCacheTest {
@@ -32,6 +34,37 @@ public class WeeklyQuotaCacheTest {
         assertEquals(0, cache.read(logged(1), null, now).resetAt);
         assertEquals(55, cache.read(logged(1), null, now + 90_000).remaining);
         assertEquals(-1, cache.read(logged(1), null, now + 7 * 86_400_000L).remaining);
+    }
+
+    @Test public void oldEndOfDayGuessStaysHiddenUntilTheAccountConfirmsItsTime() {
+        long end = LocalDateTime.of(2026, 12, 31, 23, 59, 59)
+                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long t = end - 6 * 3_600_000L;
+        prefs.putLong("6.checked", t);
+        prefs.putLong("6.remaining", 25);
+        prefs.putLong("6.reset", end);
+        assertEquals(0, cache.read(logged(6), null, t).resetAt);
+        assertEquals(25, cache.read(logged(6), null, t).remaining);
+        assertEquals(-1, cache.read(logged(6), null, end).remaining);
+        cache.record(6, 24, 0, t + 1);
+        assertEquals(0, cache.read(logged(6), null, t + 1).resetAt);
+
+        // An explicit 23:59:59 from a new probe is a valid deadline.
+        cache.record(6, 24, end, t + 2);
+        cache.record(6, 23, 0, t + 3);
+        assertEquals(end, new WeeklyQuotaCache(prefs).read(logged(6), null, t + 4).resetAt);
+    }
+
+    @Test public void incompleteRefreshDoesNotMoveAnAccurateDeadline() {
+        long deadline = now + 389 * 60_000L;
+        cache.record(6, 25, deadline, now);
+        cache.record(2, 81, now + 24 * 3_600_000L, now + 1);
+        long later = now + 2 * 3_600_000L;
+        cache.record(6, 24, 0, later);
+        WeeklyQuotaCache restored = new WeeklyQuotaCache(prefs);
+        assertEquals(269 * 60_000L, restored.read(logged(6), null, later).resetAt - later);
+        assertEquals(24, restored.read(logged(6), null, later).remaining);
+        assertEquals(0, restored.read(logged(6), null, deadline).resetAt);
     }
 
     @Test public void failedRefreshKeepsLastSuccessUntilReplacedOrReset() {
