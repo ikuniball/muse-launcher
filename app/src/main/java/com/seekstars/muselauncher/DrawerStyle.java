@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -77,6 +78,22 @@ final class DrawerStyle {
         return v;
     }
 
+    void styleChip(TextView v, int resource, int color) {
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setBackground(round(chip, 6, 0));
+        v.setTextColor(ink);
+        v.setIncludeFontPadding(false);
+        v.setMinHeight(dp(19));
+        v.setPadding(dp(5), dp(2), dp(5), dp(2));
+        leading(v, resource, color, 12);
+    }
+
+    TextView chip(CharSequence value, int resource, int color) {
+        TextView v = label(value, 11, ink, false);
+        styleChip(v, resource, color);
+        return v;
+    }
+
     TextView tag(String value, int accent) {
         TextView v = label(value, 11.5f, ColorUtils.blendARGB(accent, text, 0.38f), false);
         v.setBackground(round(ColorUtils.blendARGB(card, accent, 0.13f), 6, 0));
@@ -121,5 +138,46 @@ final class DrawerStyle {
         View line = new View(context);
         line.setBackgroundColor(edge);
         parent.addView(line, MATCH_PARENT, Math.max(1, dp(1) / 2));
+    }
+
+    /** A separate flow per field. A long name wraps inside its own chip. */
+    static final class Flow extends ViewGroup {
+        private final int gap;
+        Flow(Context context) {
+            super(context);
+            gap = Math.round(4 * context.getResources().getDisplayMetrics().density);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+            params.topMargin = gap;
+            setLayoutParams(params);
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = MeasureSpec.getSize(widthSpec);
+            for (int i = 0; i < getChildCount(); i++)
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            setMeasuredDimension(width, resolveSize(arrange(width, false), heightSpec));
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            arrange(r - l, true);
+        }
+
+        private int arrange(int width, boolean layout) {
+            int x = 0, y = 0, height = 0, count = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                int w = v.getMeasuredWidth(), h = v.getMeasuredHeight();
+                if (count == 3 || (count > 0 && x + w > width)) {
+                    y += height + gap;
+                    x = height = count = 0;
+                }
+                if (layout) v.layout(x, y, x + w, y + h);
+                x += w + gap;
+                height = Math.max(height, h);
+                count++;
+            }
+            return y + height;
+        }
     }
 }

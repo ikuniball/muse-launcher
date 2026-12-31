@@ -26,5 +26,27 @@
     <string name="tags_done">完成</string>
     <string name="tags_close">关闭</string>
     <string name="tags_search">在结果中搜索</string>
+    <string name="chat_find">找聊天</string>
+    <string name="chat_scan">补查历史</string>
+    <string name="chat_all_accounts">全部账号</string>
+    <string name="chat_search">搜索项目、标题或聊天内容</string>
+    <string name="chat_more_search">跨账号查找「%s」的聊天</string>
     <string name="chat_projects">全部项目</string>
+    <string name="chat_today">今天</string>
+    <string name="chat_week">近 7 天</string>
+    <string name="chat_month">近 30 天</string>
+    <string name="chat_anytime">不限</string>
+    <string name="chat_local">本机收录 %1$d 条 · 含正文 %2$d 条</string>
+    <string name="chat_empty">已收录的聊天中没有匹配项</string>
+    <string name="chat_guide">打开任一账号的聊天后，可在这里搜索提问和回复。</string>
+    <string name="chat_scope">仅在本机收录已加载的标题、项目、提问和回复。点账号可切换过去，打开历史列表补充标题，打开旧聊天补充正文。时间按本机最近查看计算。</string>
+    <string name="chat_pending">待补查</string>
+    <string name="chat_signed_out">需登录</string>
+    <string name="chat_clear">清空本机聊天索引</string>
+    <string name="chat_clear_confirm">只清除本机搜索记录库，云端聊天不受影响。再次浏览时将重新收录。</string>
+    <string name="chat_more">加载更多</string>
+    <string name="chat_error">无法读取本机聊天索引</string>
+    <string name="chat_unknown">未命名聊天</string>
+    <string name="chat_card_title">仅标题</string>
+    <string name="chat_refresh">重新读取已加载页面</string>
 </resources>

@@ -144,6 +144,12 @@ public class MainActivity extends AppCompatActivity {
     private static final long MIN_SPLASH_MS = 500;
     private static final long SPLASH_TIMEOUT_MS = 8000;
     private static final long POPUP_BRIDGE_TIMEOUT_MS = 15000;
+    /** muse.ai 登录会话 cookie（httpOnly）。匿名访问只会落下 hatch_native_auth_* 等流程 cookie。 */
+    private ChatIndex chatIndex;
+    private ChatFinder chatFinder;
+    private final Set<WebView> expiredPages = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<Long> chatIndexCleared = new HashSet<>();
+    private final Runnable readChat = () -> captureChat(this.currentWebView, this.store.getCurrentId());
 
     private AccountsStore store;
     private ProfileStore profileStore;
@@ -466,6 +472,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         setContentView(R.layout.activity_main);
+        chatIndex = new ChatIndex(this);
         networkRecovery.start(getSystemService(android.net.ConnectivityManager.class));
         systemNotificationsEnabled = store.isSystemNotificationsEnabled();
         notifyIntentToken = store.getOrCreateNotifyIntentToken();
@@ -629,6 +636,8 @@ public class MainActivity extends AppCompatActivity {
             tagFilter.clear();
             renderAccounts();
         });
+        findViewById(R.id.findChats).setOnClickListener(v -> showChatSearch(query()));
+        findViewById(R.id.findChatQuery).setOnClickListener(v -> showChatSearch(query()));
         btnCollapse.setOnClickListener(v -> drawerLayout.closeDrawer(drawerContent));
         btnThemeToggle.setOnClickListener(v -> setDarkTheme(!darkTheme, true));
         btnDrawerThemeToggle.setOnClickListener(v -> setDarkTheme(!darkTheme, true));
@@ -715,6 +724,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onDrawerClosed(@NonNull View drawerView) {
                 if (drawerView == drawerContent) {
+                    closeChatSearch();
                     mainHandler.removeCallbacks(drawerQuotaTick);
                     scheduleForegroundWake();
                 }
@@ -839,6 +849,10 @@ public class MainActivity extends AppCompatActivity {
         consumed.removeExtra(MuseNotificationManager.EXTRA_NOTIFY_TOKEN);
         setIntent(consumed);
         if (store.findById(id) == null) return false;
+        return selectChat(id, url);
+    }
+
+    private boolean selectChat(long id, String url) {
         boolean cold = !webViews.snapshot().containsKey(id);
         if (cold && url != null) rememberChat(id, url);
         if (!selectAccount(id, false)) return false;
@@ -1868,6 +1882,10 @@ public class MainActivity extends AppCompatActivity {
         searchInput.setTextColor(ui.text);
         searchInput.setHintTextColor(ui.sub);
         searchIcon.setImageTintList(ColorStateList.valueOf(ui.sub));
+        TextView find = findViewById(R.id.findChats);
+        find.setTextColor(ui.blue);
+        find.setBackground(ui.round(ui.selected, 11, 0));
+        ui.leading(find, R.drawable.ic_drawer_chat, ui.blue, 15);
         TextView tags = findViewById(R.id.filterTags);
         tags.setTextColor(ui.blue);
         tags.setCompoundDrawablePadding(dp(3));
@@ -1876,6 +1894,9 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.tagDivider).setBackgroundColor(ui.edge);
         ((TextView) findViewById(R.id.filterClear)).setTextColor(ui.blue);
         ((TextView) findViewById(R.id.filterSummaryText)).setTextColor(ui.sub);
+        TextView cross = findViewById(R.id.findChatQuery);
+        cross.setTextColor(ui.blue);
+        ui.leading(cross, R.drawable.ic_drawer_chat, ui.blue, 15);
         if (btnMergeAccounts != null) {
             btnMergeAccounts.setBackground(ui.round(ui.card, 12, ui.edge));
             btnMergeAccounts.setTextColor(ui.blue);
@@ -2833,6 +2854,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         networkRecovery.setResumed(false);
         connectionGeneration++;
+        mainHandler.removeCallbacks(readChat);
         uiResumed = false;
         syncForegroundApprovals();
         updateRecentChats(false);
@@ -2997,6 +3019,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        mainHandler.removeCallbacks(readChat);
+        closeChatSearch();
+        if (chatIndex != null) chatIndex.stop();
         networkRecovery.stop();
         cancelProfileSync();
         pendingWake = null;
@@ -3392,6 +3417,16 @@ public class MainActivity extends AppCompatActivity {
         MuseTaskBridge(long accountId, WebView source) {
             this.source = source;
             this.accountId = accountId;
+        }
+
+        @JavascriptInterface
+        public void onChatChanged() {
+            mainHandler.post(() -> {
+                if (!uiResumed || source != currentWebView || accountId != store.getCurrentId()
+                        || isDestroyed() || isFinishing()) return;
+                mainHandler.removeCallbacks(readChat);
+                mainHandler.postDelayed(readChat, 180);
+            });
         }
 
         @JavascriptInterface
@@ -4464,7 +4499,8 @@ public class MainActivity extends AppCompatActivity {
         } else if (drawerLayout == null) {
             finish();
         } else if (drawerLayout.isDrawerOpen(drawerContent)) {
-            drawerLayout.closeDrawer(drawerContent);
+            if (chatFinder != null) closeChatSearch();
+            else drawerLayout.closeDrawer(drawerContent);
         } else if (currentWebView != null && currentWebView.canGoBack()) {
             currentWebView.goBack();
         } else if (fullscreen) {
@@ -4708,6 +4744,8 @@ public class MainActivity extends AppCompatActivity {
         notifyThrottle.resetAccount(id);
         drawerQuotaCache.forget(id);
         spaceProjects.forget(id);
+        if (chatIndex != null) chatIndex.forget(id);
+        chatIndexCleared.remove(id);
         resumeChats.remove(id);
         try {
             Profile p = profileStore.getProfile(profileName(id));
@@ -4763,6 +4801,7 @@ public class MainActivity extends AppCompatActivity {
     private void probeStep() {
         if (probeQueue == null || probeIndex >= probeQueue.size()) {
             if (probeChanged) {
+                refreshChatSearch();
                 if (editId == -1 && confirmDelId == -1 && editPoolId == null) renderAccounts();
                 else refreshRailQuota();
                 syncCurrentWebViewPoolHistory();
@@ -4784,7 +4823,9 @@ public class MainActivity extends AppCompatActivity {
                         ? p.getCookieManager().getCookie("https://muse.ai/") : null;
                 WebView page = webViews.snapshot().get(a.id);
                 boolean logged = ChatPage.hasSession(cookies)
-                        && (page == null || !ChatPage.loginPage(page.getUrl()));
+                        && (page == null || (!expiredPages.contains(page) && !ChatPage.loginPage(page.getUrl())));
+                if (logged) chatIndexCleared.remove(a.id);
+                else if (chatIndex != null && chatIndexCleared.add(a.id)) chatIndex.forget(a.id);
                 if (!logged) {
                     drawerQuotaCache.forget(a.id);
                     spaceProjects.forget(a.id);
@@ -4859,6 +4900,9 @@ public class MainActivity extends AppCompatActivity {
             ((TextView) findViewById(R.id.filterSummaryText)).setText(
                     getString(R.string.tags_summary, shown, store.all().size(), names));
         }
+        TextView cross = findViewById(R.id.findChatQuery);
+        cross.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!q.isEmpty()) cross.setText(getString(R.string.chat_more_search, q));
         updatePageControls();
     }
 
@@ -5356,7 +5400,7 @@ public class MainActivity extends AppCompatActivity {
     // One timer for the open account drawer. Updating labels never reloads a WebView or switches proxies.
     private void refreshDrawerQuotas() {
         mainHandler.removeCallbacks(drawerQuotaTick);
-        if (drawerQuotaRows.isEmpty() || accountListWrap == null
+        if (chatFinder != null || drawerQuotaRows.isEmpty() || accountListWrap == null
                 || accountListWrap.getVisibility() != View.VISIBLE) return;
         long now = System.currentTimeMillis();
         long delay = Long.MAX_VALUE;
@@ -5368,9 +5412,88 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void showChatSearch(String initial) {
+        if (chatFinder != null || chatIndex == null) return;
+        chatFinder = new ChatFinder(this, new DrawerStyle(themedContext()), store, chatIndex,
+                this::openFoundChat, this::scanLoadedChats, this::closeChatSearch);
+        mainHandler.removeCallbacks(drawerQuotaTick);
+        findViewById(R.id.drawerDefault).setVisibility(View.GONE);
+        ((ViewGroup) drawerContent).addView(chatFinder.panel, ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT);
+        chatFinder.start(initial);
+        captureChat(currentWebView, store.getCurrentId());
+    }
+
+    private void closeChatSearch() {
+        if (chatFinder == null) return;
+        chatFinder.close();
+        ((ViewGroup) drawerContent).removeView(chatFinder.panel);
+        chatFinder = null;
+        findViewById(R.id.drawerDefault).setVisibility(View.VISIBLE);
+        refreshDrawerQuotas();
+    }
+
+    private void refreshChatSearch() {
+        if (chatFinder != null) chatFinder.refresh();
+    }
+
+    private void openFoundChat(long id, String link) {
+        Account a = store.findById(id);
+        if (a == null || (link != null && (!a.logged || ChatPage.url(link) == null))) return;
+        tagFilter.clear();
+        searchInput.setText("");
+        selectChat(id, ChatPage.url(link));
+    }
+
+    private void captureChat(WebView page, long id) {
+        if (chatIndex == null || page == null || !uiResumed || isDestroyed() || isFinishing()) return;
+        Account a = store.findById(id);
+        if (a == null || (!a.logged && !expiredPages.contains(page)) || webViews.snapshot().get(id) != page) return;
+        String url = page.getUrl();
+        if (url == null || !url.startsWith("https://muse.ai/") || ChatPage.loginPage(url)) return;
+        page.evaluateJavascript(ChatPage.READ, json -> {
+            if (isDestroyed() || isFinishing() || store.findById(id) != a
+                    || webViews.snapshot().get(id) != page || !url.equals(page.getUrl())) return;
+            if ("false".equals(json)) {
+                if (expiredPages.add(page)) refreshLogged(true);
+                return;
+            }
+            if (json == null || !json.startsWith("{")) return;
+            if (expiredPages.remove(page)) refreshLogged(true);
+            if (!a.logged) return;
+            chatIndex.capture(id, url, json, this::refreshChatSearch);
+        });
+    }
+
+    private void scanLoadedChats() {
+        List<ChatPage.Entry> history = new ArrayList<>();
+        for (Map.Entry<Long, WebView> entry : webViews.snapshot().entrySet()) {
+            Account a = store.findById(entry.getKey());
+            if (a == null || !a.logged) continue;
+            WebView page = entry.getValue();
+            captureChat(page, a.id);
+            WebBackForwardList visits = page.copyBackForwardList();
+            for (int i = visits.getSize() - 1; i >= 0; i--) {
+                WebHistoryItem item = visits.getItemAtIndex(i);
+                if (item != null && ChatPage.url(item.getUrl()) != null)
+                    history.add(new ChatPage.Entry(a.id, item.getUrl(), item.getTitle(), "", "", 0));
+            }
+        }
+        if (mergedPools != null) for (MergedPoolStore.MergedAccountPool pool : mergedPools.listPools()) {
+            for (MergedPoolStore.MergedPoolThread thread : pool.threads) {
+                Account a = store.findById(thread.accountId);
+                if (a == null || !a.logged || thread.isUnavailable() || !pool.memberAccountIds.contains(a.id)) continue;
+                history.add(new ChatPage.Entry(a.id, thread.chatUrl, thread.title, "", "", 0));
+            }
+        }
+        chatIndex.addHistory(history, this::refreshChatSearch);
+    }
+
     private void scheduleProjectRead() {
         mainHandler.removeCallbacks(readSpaceProjects);
         if (!uiResumed) return;
+        mainHandler.removeCallbacks(readChat);
+        mainHandler.postDelayed(readChat, 900);
         // Muse loads its cards asynchronously, including on in-page navigation.
         mainHandler.postDelayed(readSpaceProjects, 500L);
         mainHandler.postDelayed(readSpaceProjects, 2500L);

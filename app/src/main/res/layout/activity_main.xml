@@ -698,6 +698,12 @@
             android:orientation="vertical">
 
             <LinearLayout
+                android:id="@+id/drawerDefault"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
@@ -742,6 +748,17 @@
                         android:maxLines="1"
                         android:textSize="11sp" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/findChats"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="4dp"
+                    android:paddingHorizontal="7dp"
+                    android:gravity="center"
+                    android:text="@string/chat_find"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
                 <ImageButton
                     android:id="@+id/btnDrawerThemeToggle"
@@ -898,6 +915,18 @@
                     android:text="@string/shared_btn_clear"
                     android:textSize="12sp" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/findChatQuery"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="36dp"
+                android:layout_marginHorizontal="12dp"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <ScrollView
                 android:layout_width="match_parent"
@@ -1681,6 +1710,7 @@
                     android:layout_marginStart="6dp"
                     android:textColor="@color/text_muted"
                     android:textSize="10.5sp" />
+            </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </androidx.drawerlayout.widget.DrawerLayout>

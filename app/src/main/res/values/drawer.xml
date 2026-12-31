@@ -26,5 +26,27 @@
     <string name="tags_done">Done</string>
     <string name="tags_close">Close</string>
     <string name="tags_search">Search results</string>
+    <string name="chat_find">Chats</string>
+    <string name="chat_scan">Check history</string>
+    <string name="chat_all_accounts">All accounts</string>
+    <string name="chat_search">Search projects, titles or messages</string>
+    <string name="chat_more_search">Find “%s” across accounts</string>
     <string name="chat_projects">All projects</string>
+    <string name="chat_today">Today</string>
+    <string name="chat_week">7 days</string>
+    <string name="chat_month">30 days</string>
+    <string name="chat_anytime">Any time</string>
+    <string name="chat_local">%1$d local chats · %2$d with messages</string>
+    <string name="chat_empty">No matching chats on this device</string>
+    <string name="chat_guide">Open chats in any account to search their messages here.</string>
+    <string name="chat_scope">Only loaded titles, projects and messages are indexed on this device. Pick an account, then open its history for titles or individual chats for messages. Dates reflect local visits.</string>
+    <string name="chat_pending">Check history</string>
+    <string name="chat_signed_out">Sign in</string>
+    <string name="chat_clear">Clear local index</string>
+    <string name="chat_clear_confirm">Clear the on-device index? Your online chats are safe. Reopening chats indexes them again.</string>
+    <string name="chat_more">Load more</string>
+    <string name="chat_error">Local chat index unavailable</string>
+    <string name="chat_unknown">Untitled chat</string>
+    <string name="chat_card_title">Title only</string>
+    <string name="chat_refresh">Refresh loaded pages</string>
 </resources>
