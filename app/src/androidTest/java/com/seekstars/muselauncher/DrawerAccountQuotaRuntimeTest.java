@@ -40,11 +40,16 @@ public class DrawerAccountQuotaRuntimeTest {
         });
     }
 
-    @Test public void countdownUsesTheLargestTwoUnitsAndHidesAtReset() {
+    private static Context chineseContext() {
         Context base = AndroidTestSupport.targetContext();
         Configuration config = new Configuration(base.getResources().getConfiguration());
         config.setLocale(Locale.SIMPLIFIED_CHINESE);
-        Context zh = base.createConfigurationContext(config);
+        config.fontScale = 1;
+        return base.createConfigurationContext(config);
+    }
+
+    @Test public void countdownUsesTheLargestTwoUnitsAndHidesAtReset() {
+        Context zh = chineseContext();
         assertEquals("2天3小时后重置", DrawerAccountQuota.formatReset(zh, 51 * 3_600_000L));
         assertEquals("1天后重置", DrawerAccountQuota.formatReset(zh, 86_400_000L));
         assertEquals("1小时5分钟后重置", DrawerAccountQuota.formatReset(zh, 65 * 60_000L));
@@ -55,9 +60,16 @@ public class DrawerAccountQuotaRuntimeTest {
         assertEquals("", DrawerAccountQuota.formatReset(zh, -1));
     }
 
-    @Test public void ordinaryAndGroupRowsKeepRingAndWrapLongName() throws Exception {
+    private static void layout(View view, int width) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        view.layout(0, 0, width, view.getMeasuredHeight());
+    }
+
+    @Test public void countdownAlignsAcrossNamesAndFallsBackOnNarrowRows() throws Exception {
         AndroidTestSupport.onMain(() -> {
-            Context c = AndroidTestSupport.targetContext();
+            Context c = chineseContext();
+            DrawerStyle ui = new DrawerStyle(c);
             WeeklyQuotaCache cache = new WeeklyQuotaCache(new SharedPreferencesStore(c, "quota_row_test"));
             long now = 1_800_000_000_000L;
             long reset = now + 51 * 3_600_000L;
@@ -65,15 +77,25 @@ public class DrawerAccountQuotaRuntimeTest {
                 Account a = new Account(compact ? 2 : 1, "Long account name that needs all available space");
                 a.logged = true;
                 cache.record(a.id, compact ? 0 : 93, reset, now);
-                TextView name = new TextView(c);
-                name.setText(a.name);
-                name.setMaxLines(1);
+                TextView name = ui.label(a.name, 14.5f, ui.text, true);
                 DrawerAccountQuota title = new DrawerAccountQuota(c, a, null, name, 0xff888888, compact);
                 assertTrue(title.refresh(cache, now) > 0);
-                int width = Math.round(140 * c.getResources().getDisplayMetrics().density);
-                title.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                TextView clock = (TextView) title.getChildAt(1);
+                layout(title, ui.dp(204));
+                assertEquals(LinearLayout.HORIZONTAL, title.getOrientation());
+                assertTrue(name.getRight() < clock.getLeft());
+                assertEquals(title.getWidth(), clock.getRight());
+                assertEquals("2天3小时", clock.getText().toString());
+                assertEquals("2天3小时后重置", clock.getContentDescription());
+                name.setText("M1");
+                title.refresh(cache, reset - 65 * 60_000L);
+                layout(title, ui.dp(204));
+                assertEquals(title.getWidth(), clock.getRight());
+                assertEquals("1小时5分钟", clock.getText().toString());
+                layout(title, ui.dp(140));
                 assertEquals(LinearLayout.VERTICAL, title.getOrientation());
+                assertTrue(clock.getTop() >= name.getBottom());
+                assertEquals(name.getLeft(), clock.getLeft());
                 assertTrue(title.avatar.getChildAt(0) instanceof WeeklyQuotaRing);
                 assertEquals(c.getString(R.string.rail_quota_remaining, a.name, compact ? 0 : 93),
                         title.avatar.getContentDescription());

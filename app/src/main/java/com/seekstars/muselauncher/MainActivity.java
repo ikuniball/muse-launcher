@@ -685,6 +685,16 @@ public class MainActivity extends AppCompatActivity {
             });
         }
         drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            private boolean drawerVisible;
+
+            @Override
+            public void onDrawerSlide(@NonNull View drawerView, float slideOffset) {
+                if (drawerView != drawerContent) return;
+                // The ticker is stopped while closed. Recompute once before the first visible frame.
+                if (!drawerVisible && slideOffset > 0) refreshDrawerQuotas();
+                drawerVisible = slideOffset > 0;
+            }
+
             @Override
             public void onDrawerOpened(@NonNull View drawerView) {
                 if (drawerView == drawerContent) {

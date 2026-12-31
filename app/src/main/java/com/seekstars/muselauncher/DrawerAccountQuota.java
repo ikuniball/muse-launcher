@@ -17,6 +17,7 @@ final class DrawerAccountQuota extends LinearLayout {
     private final TextView countdown;
     private final WeeklyQuotaRing ring;
     private final int gap;
+    private final int inlineWidth;
 
     DrawerAccountQuota(Context context, Account account, MergedPoolStore.PoolMemberStats member,
                        TextView name, int muted, boolean compact) {
@@ -35,24 +36,34 @@ final class DrawerAccountQuota extends LinearLayout {
         avatar.addView(AvatarTile.create(context, inner, compact ? 12f : 19f, account),
                 new FrameLayout.LayoutParams(inner, inner, Gravity.CENTER));
 
+        DrawerStyle style = new DrawerStyle(context);
         setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        addView(name, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
-        countdown = new TextView(context);
-        countdown.setTextColor(muted);
-        countdown.setTextSize(compact ? 10f : 11f);
+        setBaselineAligned(false);
+        name.setMaxLines(1);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        addView(name, style.weight());
+        countdown = style.label("", 11.5f, muted, false);
+        countdown.setFontFeatureSettings("tnum");
+        style.leading(countdown, R.drawable.ic_drawer_clock, muted, 13);
         countdown.setVisibility(GONE);
         addView(countdown, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        // Use the same breakpoint across accounts and ticks, even when the time gets shorter.
+        String longest = context.getString(R.string.quota_reset_hours_minutes, 23, 59);
+        inlineWidth = (int) Math.ceil(5 * name.getTextSize() + gap
+                + Layout.getDesiredWidth(longest, countdown.getPaint()))
+                + countdown.getCompoundPaddingLeft() + countdown.getCompoundPaddingRight();
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        // Keep the countdown together on a second line when the full name needs the space.
         boolean wrap = countdown.getVisibility() == VISIBLE
                 && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
-                && Math.ceil(Layout.getDesiredWidth(name.getText(), name.getPaint())) + gap
-                + Math.ceil(Layout.getDesiredWidth(countdown.getText(), countdown.getPaint()))
-                > MeasureSpec.getSize(widthSpec);
+                && MeasureSpec.getSize(widthSpec) < inlineWidth;
         setOrientation(wrap ? VERTICAL : HORIZONTAL);
-        countdown.setPaddingRelative(wrap ? 0 : gap, 0, 0, 0);
+        LayoutParams title = (LayoutParams) name.getLayoutParams();
+        title.width = wrap ? LayoutParams.MATCH_PARENT : 0;
+        title.weight = wrap ? 0 : 1;
+        LayoutParams lp = (LayoutParams) countdown.getLayoutParams();
+        lp.setMarginStart(wrap ? 0 : gap);
         super.onMeasure(widthSpec, heightSpec);
     }
 
@@ -64,8 +75,13 @@ final class DrawerAccountQuota extends LinearLayout {
                 ? getContext().getString(R.string.rail_quota_unknown, account.name)
                 : getContext().getString(R.string.rail_quota_remaining, account.name, value.remaining));
         long left = value.resetAt - now;
-        String label = formatReset(getContext(), left);
-        if (!TextUtils.equals(label, countdown.getText())) countdown.setText(label);
+        String label = formatDuration(getContext(), left);
+        if (!TextUtils.equals(label, countdown.getText())) {
+            countdown.setText(label);
+            String description = formatReset(getContext(), left);
+            countdown.setContentDescription(description);
+            countdown.setTooltipText(description);
+        }
         countdown.setVisibility(label.isEmpty() ? GONE : VISIBLE);
         if (left <= 0) return value.expiresAt > now ? value.expiresAt - now : Long.MAX_VALUE;
         long unit = left >= 86_400_000L ? 3_600_000L : 60_000L;
@@ -73,6 +89,12 @@ final class DrawerAccountQuota extends LinearLayout {
     }
 
     static String formatReset(Context context, long left) {
+        if (left <= 0) return "";
+        if (left < 60_000L) return context.getString(R.string.quota_reset_soon);
+        return context.getString(R.string.quota_reset_in, formatDuration(context, left));
+    }
+
+    private static String formatDuration(Context context, long left) {
         if (left <= 0) return "";
         long minutes = left / 60_000L;
         long hours = minutes / 60;
@@ -83,6 +105,6 @@ final class DrawerAccountQuota extends LinearLayout {
                 ? context.getString(R.string.quota_reset_hours, hours)
                 : context.getString(R.string.quota_reset_hours_minutes, hours, minutes % 60);
         if (minutes > 0) return context.getString(R.string.quota_reset_minutes, minutes);
-        return context.getString(R.string.quota_reset_soon);
+        return context.getString(R.string.quota_reset_under_minute);
     }
 }
