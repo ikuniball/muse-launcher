@@ -25,7 +25,7 @@ final class MuseSpaceProjects {
         this.prefs = prefs;
     }
 
-    private Set<String> titles(Account account) {
+    Set<String> titles(Account account) {
         if (!account.logged) return Collections.emptySet();
         String saved = prefs.getString("titles." + account.id, null);
         if (saved == null) {

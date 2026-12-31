@@ -2,6 +2,9 @@ package com.seekstars.muselauncher;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -9,6 +12,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import androidx.core.graphics.ColorUtils;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -72,12 +77,30 @@ final class DrawerStyle {
         return v;
     }
 
+    TextView tag(String value, int accent) {
+        TextView v = label(value, 11.5f, ColorUtils.blendARGB(accent, text, 0.38f), false);
+        v.setBackground(round(ColorUtils.blendARGB(card, accent, 0.13f), 6, 0));
+        v.setIncludeFontPadding(false);
+        v.setMinHeight(dp(21));
+        v.setPadding(dp(7), dp(2), dp(7), dp(2));
+        return v;
+    }
+
     View tile(View avatar, boolean active) {
         if (avatar instanceof TextView) {
             avatar.setBackground(round(active ? 0xfff5f8ff : 0xff14243d, 8, 0));
             ((TextView) avatar).setTextColor(active ? 0xff2461df : 0xff76a8ff);
         }
         return avatar;
+    }
+
+    static void dim(View view) {
+        ColorMatrix gray = new ColorMatrix();
+        gray.setSaturation(0);
+        Paint paint = new Paint();
+        paint.setColorFilter(new ColorMatrixColorFilter(gray));
+        paint.setAlpha(145);
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, paint);
     }
 
     LinearLayout column() {

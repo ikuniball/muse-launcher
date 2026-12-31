@@ -26,4 +26,5 @@
     <string name="tags_done">完成</string>
     <string name="tags_close">关闭</string>
     <string name="tags_search">在结果中搜索</string>
+    <string name="chat_projects">全部项目</string>
 </resources>

@@ -26,4 +26,5 @@
     <string name="tags_done">Done</string>
     <string name="tags_close">Close</string>
     <string name="tags_search">Search results</string>
+    <string name="chat_projects">All projects</string>
 </resources>

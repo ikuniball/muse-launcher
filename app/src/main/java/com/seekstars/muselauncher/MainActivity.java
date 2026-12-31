@@ -114,6 +114,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -166,7 +167,7 @@ public class MainActivity extends AppCompatActivity {
     private WeeklyQuotaCache drawerQuotaCache;
     private MuseSpaceProjects spaceProjects;
     private final AccountTags.Filter tagFilter = new AccountTags.Filter();
-    private final Map<Long, TextView> drawerProjectLabels = new HashMap<>();
+    private final Map<Long, DrawerLabels> drawerProjectLabels = new HashMap<>();
     private final Runnable readSpaceProjects = this::readCurrentSpaceProjects;
     private final List<DrawerAccountQuota> drawerQuotaRows = new ArrayList<>();
     private final Runnable drawerQuotaTick = this::refreshDrawerQuotas;
@@ -490,6 +491,7 @@ public class MainActivity extends AppCompatActivity {
         rootFrame = findViewById(R.id.rootFrame);
         drawerLayout = findViewById(R.id.drawerLayout);
         drawerContent = findViewById(R.id.drawerContent);
+        updateDrawerWidth(getResources().getConfiguration());
         rail = findViewById(R.id.rail);
         edgeSwipe = findViewById(R.id.edgeSwipe);
         mainContentArea = findViewById(R.id.mainContentArea);
@@ -984,6 +986,16 @@ public class MainActivity extends AppCompatActivity {
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         cachedThemedContext = null;
+        updateDrawerWidth(newConfig);
+    }
+
+    private void updateDrawerWidth(Configuration config) {
+        if (drawerContent == null) return;
+        ViewGroup.LayoutParams params = drawerContent.getLayoutParams();
+        // Leave a tap target outside the drawer, including in split-screen mode.
+        params.width = config.screenWidthDp > 48 ? dp(Math.min(320, config.screenWidthDp - 48))
+                : ViewGroup.LayoutParams.MATCH_PARENT;
+        drawerContent.setLayoutParams(params);
     }
 
     private void setDarkTheme(boolean dark, boolean showToast) {
@@ -1699,7 +1711,6 @@ public class MainActivity extends AppCompatActivity {
         int bg = ContextCompat.getColor(tc, R.color.bg);
         int chatBg = ContextCompat.getColor(tc, R.color.chat_bg);
         int railBg = ContextCompat.getColor(tc, R.color.rail_bg);
-        int drawerBg = ContextCompat.getColor(tc, R.color.drawer_bg);
         int splashBg = ContextCompat.getColor(tc, R.color.splash_bg);
         int textPrimary = ContextCompat.getColor(tc, R.color.text_primary);
         int textMuted = ContextCompat.getColor(tc, R.color.text_muted);
@@ -1724,7 +1735,6 @@ public class MainActivity extends AppCompatActivity {
         if (rootFrame != null) rootFrame.setBackgroundColor(bg);
         if (drawerLayout != null) drawerLayout.setBackgroundColor(bg);
         if (rail != null) rail.setBackgroundColor(railBg);
-        if (drawerContent != null) drawerContent.setBackgroundColor(drawerBg);
         if (mainContentArea != null) mainContentArea.setBackgroundColor(chatBg);
         if (webContainer != null) webContainer.setBackgroundColor(chatBg);
         if (chatQuotaBadge != null) chatQuotaBadge.applyColors(tc);
@@ -1766,20 +1776,8 @@ public class MainActivity extends AppCompatActivity {
             btnCollapse.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_rail_btn));
             btnCollapse.setImageTintList(iconPrimaryTint);
         }
-        if (drawerTitle != null) drawerTitle.setTextColor(textPrimary);
-        if (accCount != null) accCount.setTextColor(textMuted);
-        if (searchBox != null) searchBox.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_search));
-        if (searchIcon != null) searchIcon.setImageTintList(iconSearchTint);
-        if (searchInput != null) {
-            searchInput.setTextColor(textPrimary);
-            searchInput.setHintTextColor(textDim);
-        }
         if (drawerEmpty instanceof TextView) ((TextView) drawerEmpty).setTextColor(textMuted);
-        if (btnAddAccount != null) {
-            btnAddAccount.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_addcard));
-        }
         if (addPlusIcon != null) addPlusIcon.setImageTintList(blueTint);
-        if (addAccountTitle != null) addAccountTitle.setTextColor(textPrimary);
         if (addAccountSub != null) addAccountSub.setTextColor(textMuted);
         if (shieldIcon != null) shieldIcon.setImageTintList(iconSearchTint);
         if (drawerFootnote != null) drawerFootnote.setTextColor(textMuted);
@@ -1826,9 +1824,6 @@ public class MainActivity extends AppCompatActivity {
         if (bottomDivider != null) {
             bottomDivider.setBackgroundColor(ContextCompat.getColor(tc, R.color.line));
         }
-        if (btnGlobalSettings != null) {
-            btnGlobalSettings.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_card));
-        }
         if (globalSettingsIcon != null) globalSettingsIcon.setImageTintList(ColorStateList.valueOf(textMuted));
         if (globalSettingsTitle != null) globalSettingsTitle.setTextColor(textPrimary);
         if (globalSettingsBadge != null) globalSettingsBadge.setTextColor(blue);
@@ -1866,6 +1861,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applyAccountDrawerTheme(DrawerStyle ui) {
+        drawerContent.setBackgroundColor(ui.bg);
+        drawerTitle.setTextColor(ui.text);
+        accCount.setTextColor(ui.sub);
+        searchBox.setBackground(ui.round(ui.card, 12, ui.edge));
+        searchInput.setTextColor(ui.text);
+        searchInput.setHintTextColor(ui.sub);
+        searchIcon.setImageTintList(ColorStateList.valueOf(ui.sub));
         TextView tags = findViewById(R.id.filterTags);
         tags.setTextColor(ui.blue);
         tags.setCompoundDrawablePadding(dp(3));
@@ -1874,6 +1876,14 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.tagDivider).setBackgroundColor(ui.edge);
         ((TextView) findViewById(R.id.filterClear)).setTextColor(ui.blue);
         ((TextView) findViewById(R.id.filterSummaryText)).setTextColor(ui.sub);
+        if (btnMergeAccounts != null) {
+            btnMergeAccounts.setBackground(ui.round(ui.card, 12, ui.edge));
+            btnMergeAccounts.setTextColor(ui.blue);
+            ui.leading(btnMergeAccounts, R.drawable.ic_drawer_members, ui.blue, 15);
+        }
+        if (btnAddAccount != null) btnAddAccount.setBackground(ui.round(ui.selected, 12, 0));
+        if (addAccountTitle != null) addAccountTitle.setTextColor(ui.blue);
+        if (btnGlobalSettings != null) btnGlobalSettings.setBackground(ui.round(ui.card, 12, ui.edge));
     }
 
     private void syncThemeCookie(long accountId) {
@@ -5332,6 +5342,7 @@ public class MainActivity extends AppCompatActivity {
         dlp.setMarginEnd(dp(member ? 1 : 2));
         dlp.bottomMargin = dp(member ? 1 : 2);
         wrap.addView(dot, dlp);
+        if (!a.logged) DrawerStyle.dim(row);
         railQuotaRows.add(new RailAccountQuota(tc, row, a, pool, new FrameLayout.LayoutParams(avatarLp)));
 
         row.setOnClickListener(v -> {
@@ -5382,33 +5393,103 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void addDrawerProjects(LinearLayout info, Account account, Context tc, boolean compact) {
-        TextView label = new TextView(tc);
-        label.setTextColor(tc.getColor(R.color.text_primary));
-        label.setTextSize(compact ? 11f : 12f);
-        label.setPadding(0, dp(2), 0, 0);
-        label.setMaxLines(2);
-        label.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(label);
-        drawerProjectLabels.put(account.id, label);
-        refreshDrawerProjects(account);
+    private void refreshDrawerProjects(Account account) {
+        DrawerLabels spaces = drawerProjectLabels.get(account.id);
+        if (spaces == null || spaceProjects == null) return;
+        List<String> projects = new ArrayList<>(spaceProjects.titles(account));
+        prioritizeDrawerLabels(projects, false);
+        spaces.bind(projects, null, v -> {
+            DrawerStyle ui = new DrawerStyle(v.getContext());
+            DrawerSheet sheet = new DrawerSheet(this, ui, R.string.chat_projects);
+            sheet.note(account.name);
+            for (String project : projects) {
+                TextView item = sheet.note(project);
+                item.setTextColor(ui.text);
+                ui.leading(item, R.drawable.ic_drawer_folder, ui.sub, 16);
+            }
+            sheet.show();
+        });
     }
 
-    private void refreshDrawerProjects(Account account) {
-        TextView label = drawerProjectLabels.get(account.id);
-        if (label == null) return;
-        String names = spaceProjects.names(account);
-        label.setText(names.isEmpty() ? "" : getString(R.string.drawer_space_projects, names));
-        label.setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
+    private void prioritizeDrawerLabels(List<String> names, boolean tags) {
+        String key = query().toLowerCase(Locale.ROOT);
+        if (key.isEmpty() && (!tags || tagFilter.selected.isEmpty())) return;
+        // Stable sort of a display copy: never reorder the user's stored labels.
+        names.sort(Comparator.comparingInt(name -> {
+            if (!key.isEmpty() && name.toLowerCase(Locale.ROOT).contains(key)) return 0;
+            return tags && tagFilter.selected.contains(name) ? 1 : 2;
+        }));
+    }
+
+    private void populateAccountRow(LinearLayout row, Context tc, Account a,
+                                    MergedPoolStore.MergedAccountPool pool) {
+        DrawerStyle ui = new DrawerStyle(tc);
+        boolean member = pool != null;
+        boolean active = !standby && store.getCurrentId() == a.id;
+        row.setPadding(dp(member ? 7 : 12), dp(10), dp(member ? 1 : 6), dp(10));
+        row.setMinimumHeight(dp(56));
+        row.setBackground(ui.round(active ? ui.selected : ui.card, member ? 10 : 14,
+                member ? 0 : active ? ui.bright : ui.edge));
+        if (active) {
+            android.graphics.drawable.GradientDrawable bar = ui.round(ui.bright, 3, 0);
+            android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(
+                    new android.graphics.drawable.Drawable[]{row.getBackground(), bar});
+            layers.setLayerSize(1, dp(3), dp(26));
+            layers.setLayerGravity(1, Gravity.START | Gravity.CENTER_VERTICAL);
+            row.setBackground(layers);
+        }
+        if (!a.logged) DrawerStyle.dim(row);
+        TextView name = ui.label(a.name, 14.5f, ui.text, true);
+        MergedPoolStore.PoolMemberStats stats = member ? pool.memberStats.get(String.valueOf(a.id)) : null;
+        DrawerAccountQuota quota = new DrawerAccountQuota(tc, a, stats, name, ui.sub, true);
+        drawerQuotaRows.add(quota);
+        ui.tile(quota.avatar.getChildAt(1), active);
+        row.addView(quota.avatar);
+        LinearLayout info = ui.column();
+        LinearLayout.LayoutParams lp = ui.weight();
+        lp.leftMargin = dp(10);
+        row.addView(info, lp);
+        info.addView(quota, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (member && pool.smartMode) {
+            long now = System.currentTimeMillis();
+            int tier = MergedPoolStore.classifyMemberTier(pool, a.id, now);
+            String meta = stats != null && stats.weeklyPercentUsed >= 0
+                    ? MergedPoolStore.isWeeklyExhausted(stats, now)
+                        ? getString(R.string.pool_member_weekly_done)
+                        : getString(R.string.pool_member_weekly_rem_fmt,
+                                Math.max(0, 100 - MergedPoolStore.effectiveWeeklyPercent(stats, now)))
+                    : getString(R.string.pool_member_uses_fmt, stats == null ? 0 : stats.dispatchCount);
+            if (stats != null && stats.topupBalance > 0L) meta += " · " + getString(R.string.pool_member_has_balance);
+            info.addView(ui.label(meta, 10.5f, tier == MergedPoolStore.TIER_EXHAUSTED ? ui.danger : ui.sub, false));
+        }
+        DrawerLabels spaces = new DrawerLabels(ui);
+        spaces.setVisibility(View.GONE);
+        info.addView(spaces);
+        drawerProjectLabels.put(a.id, spaces);
+        refreshDrawerProjects(a);
+        if (!a.tags.isEmpty()) {
+            List<String> labels = new ArrayList<>(a.tags);
+            prioritizeDrawerLabels(labels, true);
+            DrawerLabels tags = new DrawerLabels(ui);
+            tags.bind(labels, store.tags(), v -> tagSheets().editAccount(a.id));
+            info.addView(tags);
+        }
+    }
+
+    private void addAccountMenu(LinearLayout row, Context tc, Account a, boolean member) {
+        ImageButton more = makeIconBtn(tc, R.drawable.ic_more, new DrawerStyle(tc).sub,
+                R.drawable.bg_rail_btn, getString(R.string.cd_more_actions), v -> {
+                    if (member) showMemberMenu(v, a.id);
+                    else showAccountRowMenu(v, a);
+                });
+        more.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(40)));
+        row.addView(more);
     }
 
     private View makeDrawerRow(Context tc, Account a) {
         int colorText = ContextCompat.getColor(tc, R.color.text_primary);
-        int colorMuted = ContextCompat.getColor(tc, R.color.text_muted);
         int colorDim = ContextCompat.getColor(tc, R.color.text_dim);
         int colorIcon = ContextCompat.getColor(tc, R.color.icon_gray);
-        int colorGreen = ContextCompat.getColor(tc, R.color.green);
-        int colorDotOff = ContextCompat.getColor(tc, R.color.dot_off);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -5483,46 +5564,8 @@ public class MainActivity extends AppCompatActivity {
             return row;
         }
 
-        // 常规态
-        row.setBackground(ContextCompat.getDrawable(tc, !standby && a.id == store.getCurrentId()
-                ? R.drawable.bg_row_active : R.drawable.bg_row));
-
-        LinearLayout info = new LinearLayout(this);
-        info.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        ilp.leftMargin = dp(7);
-        info.setLayoutParams(ilp);
-
-        TextView name = new TextView(this);
-        name.setText(a.name);
-        name.setTextColor(colorText);
-        name.setTextSize(14.5f);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
-        name.setMaxLines(1);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        DrawerAccountQuota quota = new DrawerAccountQuota(tc, a, null, name, colorMuted, false);
-        drawerQuotaRows.add(quota);
-        row.addView(quota.avatar);
-        info.addView(quota);
-
-        String status = getString(a.logged ? R.string.status_logged : R.string.status_not_logged);
-        SpannableString ss = new SpannableString("●  " + status);
-        ss.setSpan(new ForegroundColorSpan(a.logged ? colorGreen : colorDotOff),
-                0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        TextView sub = new TextView(this);
-        sub.setText(ss);
-        sub.setTextColor(colorMuted);
-        sub.setTextSize(11.5f);
-        sub.setPadding(0, dp(3), 0, 0);
-        sub.setMaxLines(1);
-        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        info.addView(sub);
-        addDrawerProjects(info, a, tc, false);
-
-        row.addView(info);
-        row.addView(makeIconBtn(tc, R.drawable.ic_more, colorIcon, R.drawable.bg_rail_btn,
-                getString(R.string.cd_more_actions), v -> showAccountRowMenu(v, a)));
+        populateAccountRow(row, tc, a, null);
+        addAccountMenu(row, tc, a, false);
 
         // 长按拖动排序（拖动框架不可用或取消时弹出上移/下移菜单兜底）
         row.setTag(a.id);
@@ -8140,11 +8183,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applyMergedPoolsThemeUi(Context tc, int textPrimary, int textMuted, int btnGrayText) {
-        int blue = ContextCompat.getColor(tc, R.color.blue);
-        if (btnMergeAccounts != null) {
-            btnMergeAccounts.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_card));
-            btnMergeAccounts.setTextColor(blue);
-        }
         if (mergedPoolBar != null) {
             mergedPoolBar.setBackgroundColor(ContextCompat.getColor(tc, R.color.chat_bg));
         }
@@ -8403,6 +8441,7 @@ public class MainActivity extends AppCompatActivity {
         railQuotaRows.add(new RailAccountQuota(tc, wrap, activeMember, pool,
                 new FrameLayout.LayoutParams(outer, outer, Gravity.CENTER)));
 
+        if (members.stream().noneMatch(a -> a.logged)) DrawerStyle.dim(wrap);
         wrap.setOnClickListener(v -> activateMergedPool(pool.id));
         wrap.setOnLongClickListener(v -> {
             openPoolDrawer(pool.id);
@@ -8429,12 +8468,13 @@ public class MainActivity extends AppCompatActivity {
         int cooled = members.size() - healthy;
         int unavailThreads = pool.smartMode ? countPoolUnavailableThreads(pool) : 0;
 
-        int textPrimary = ContextCompat.getColor(tc, R.color.text_primary);
-        int textMuted = ContextCompat.getColor(tc, R.color.text_muted);
+        DrawerStyle ui = new DrawerStyle(tc);
+        int textPrimary = ui.text;
+        int textMuted = ui.sub;
         int colorDim = ContextCompat.getColor(tc, R.color.text_dim);
-        int colorIcon = ContextCompat.getColor(tc, R.color.icon_primary);
-        int grayText = ContextCompat.getColor(tc, R.color.btn_gray_text);
-        int blue = ContextCompat.getColor(tc, R.color.blue);
+        int colorIcon = ui.sub;
+        int grayText = ui.sub;
+        int blue = ui.bright;
 
         LinearLayout outer = new LinearLayout(tc);
         outer.setOrientation(LinearLayout.VERTICAL);
@@ -8442,16 +8482,19 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         olp.bottomMargin = dp(6);
         outer.setLayoutParams(olp);
+        outer.setBackground(ui.round(ui.card, 15, ui.edge));
+        outer.setPadding(dp(5), dp(5), dp(5), dp(4));
 
         LinearLayout header = new LinearLayout(tc);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setBackground(ContextCompat.getDrawable(tc, isActive ? R.drawable.bg_row_active : R.drawable.bg_row));
-        header.setPadding(dp(10), dp(9), dp(8), dp(9));
+        if (isActive && !expanded && !standby) header.setBackground(ui.round(ui.selected, 11, 0));
+        header.setPadding(dp(7), dp(5), dp(3), dp(8));
 
         FrameLayout avatarWrap = new FrameLayout(tc);
-        avatarWrap.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
-        avatarWrap.addView(AvatarTile.createForPool(tc, dp(40), 19f, pool, activeMember));
+        avatarWrap.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+        avatarWrap.addView(ui.tile(AvatarTile.createForPool(tc, dp(36), 17f, pool, activeMember), false));
+        if (members.stream().noneMatch(a -> a.logged)) DrawerStyle.dim(header);
         TextView countPill = new TextView(tc);
         countPill.setText("×" + members.size());
         countPill.setTextColor(0xFFFFFFFF);
@@ -8513,7 +8556,7 @@ public class MainActivity extends AppCompatActivity {
         TextView tvName = new TextView(tc);
         tvName.setText(pool.name);
         tvName.setTextColor(textPrimary);
-        tvName.setTextSize(14f);
+        tvName.setTextSize(14.5f);
         tvName.setTypeface(Typeface.DEFAULT_BOLD);
         tvName.setMaxLines(1);
         tvName.setEllipsize(TextUtils.TruncateAt.END);
@@ -8549,12 +8592,13 @@ public class MainActivity extends AppCompatActivity {
         header.addView(info);
 
         TextView btnExpand = new TextView(tc);
-        btnExpand.setText(expanded ? "▾" : "▸");
+        btnExpand.setBackground(ui.icon(R.drawable.ic_drawer_down, grayText, 16));
+        btnExpand.setRotation(expanded ? 0 : -90);
+        btnExpand.setContentDescription(getString(R.string.cd_collapse));
         btnExpand.setTextColor(grayText);
         btnExpand.setTextSize(12f);
         btnExpand.setGravity(Gravity.CENTER);
-        btnExpand.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_editbtn));
-        LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(dp(26), dp(26));
+        LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(dp(21), dp(21));
         expLp.leftMargin = dp(4);
         btnExpand.setLayoutParams(expLp);
         btnExpand.setOnClickListener(v -> togglePoolExpanded(pool.id));
@@ -8577,17 +8621,16 @@ public class MainActivity extends AppCompatActivity {
         if (expanded) {
             LinearLayout subWrap = new LinearLayout(tc);
             subWrap.setOrientation(LinearLayout.VERTICAL);
-            subWrap.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_card));
-            subWrap.setPadding(dp(8), dp(6), dp(6), dp(6));
+
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            slp.leftMargin = dp(12);
-            slp.topMargin = dp(4);
             subWrap.setLayoutParams(slp);
 
             for (Account m : visible) {
-                subWrap.addView(makeExpandedPoolMemberRow(tc, pool, m, curId, now, textPrimary, textMuted));
+                ui.divider(subWrap);
+                subWrap.addView(makeExpandedPoolMemberRow(tc, pool, m, now));
             }
+            ui.divider(subWrap);
 
             LinearLayout foot = new LinearLayout(tc);
             foot.setOrientation(LinearLayout.HORIZONTAL);
@@ -8602,7 +8645,8 @@ public class MainActivity extends AppCompatActivity {
             btnEdit.setTextSize(10.5f);
             btnEdit.setTypeface(null, Typeface.BOLD);
             btnEdit.setGravity(Gravity.CENTER);
-            btnEdit.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_editbtn));
+            ui.leading(btnEdit, R.drawable.ic_drawer_members, ui.sub, 14);
+            btnEdit.setMinHeight(dp(34));
             btnEdit.setPadding(dp(6), dp(5), dp(6), dp(5));
             LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             elp.rightMargin = dp(5);
@@ -8610,13 +8654,18 @@ public class MainActivity extends AppCompatActivity {
             btnEdit.setOnClickListener(v -> showEditMergedPoolDialog(pool));
             foot.addView(btnEdit);
 
+            View separator = new View(tc);
+            separator.setBackgroundColor(ui.edge);
+            foot.addView(separator, dp(1), dp(14));
+            foot.setGravity(Gravity.CENTER_VERTICAL);
             TextView btnDissolve = new TextView(tc);
             btnDissolve.setText(R.string.pool_btn_dissolve);
-            btnDissolve.setTextColor(0xFFFFFFFF);
+            btnDissolve.setTextColor(ui.danger);
             btnDissolve.setTextSize(10.5f);
             btnDissolve.setTypeface(null, Typeface.BOLD);
             btnDissolve.setGravity(Gravity.CENTER);
-            btnDissolve.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_delbtn_ok));
+            ui.leading(btnDissolve, R.drawable.ic_drawer_remove_member, ui.danger, 14);
+            btnDissolve.setMinHeight(dp(34));
             btnDissolve.setPadding(dp(6), dp(5), dp(6), dp(5));
             btnDissolve.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             btnDissolve.setOnClickListener(v -> confirmDissolveMergedPool(pool));
@@ -8629,75 +8678,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private View makeExpandedPoolMemberRow(Context tc, MergedPoolStore.MergedAccountPool pool, Account m,
-                                           long curId, long now, int textPrimary, int textMuted) {
-        boolean isCur = !standby && m.id == curId;
+                                           long now) {
         boolean cooled = pool.smartMode && MergedPoolStore.isInCooldown(pool, m.id, now);
-        MergedPoolStore.PoolMemberStats st = pool.memberStats.get(String.valueOf(m.id));
-        int uses = st != null ? st.dispatchCount : 0;
-
         LinearLayout row = new LinearLayout(tc);
-        row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        if (isCur) row.setBackground(ContextCompat.getDrawable(tc, R.drawable.bg_row_active));
-        row.setPadding(dp(6), dp(5), dp(4), dp(5));
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.bottomMargin = dp(3);
-        row.setLayoutParams(rlp);
-
-        LinearLayout info = new LinearLayout(tc);
-        info.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        ilp.leftMargin = dp(7);
-        ilp.rightMargin = dp(4);
-        info.setLayoutParams(ilp);
-
-        TextView tvName = new TextView(tc);
-        tvName.setText(m.name);
-        tvName.setTextColor(textPrimary);
-        tvName.setTextSize(12f);
-        tvName.setTypeface(null, isCur ? Typeface.BOLD : Typeface.NORMAL);
-        tvName.setMaxLines(1);
-        tvName.setEllipsize(TextUtils.TruncateAt.END);
-        DrawerAccountQuota quota = new DrawerAccountQuota(tc, m, st, tvName, textMuted, true);
-        drawerQuotaRows.add(quota);
-        row.addView(quota.avatar);
-        info.addView(quota);
-
-        TextView tvMeta = new TextView(tc);
-        if (!pool.smartMode) {
-            String status = getString(m.logged ? R.string.status_logged : R.string.status_not_logged);
-            tvMeta.setText(isCur ? getString(R.string.pool_member_active) + " · " + status : status);
-            tvMeta.setTextColor(textMuted);
-        } else {
-            int tier = MergedPoolStore.classifyMemberTier(pool, m.id, now);
-            String dot = tier == MergedPoolStore.TIER_EXHAUSTED ? ("🔴 " + getString(R.string.pool_member_cool))
-                    : (tier == MergedPoolStore.TIER_BALANCE_ONLY ? ("🟡 " + (isCur ? getString(R.string.pool_member_active) : getString(R.string.pool_member_idle)))
-                    : (isCur ? ("🔵 " + getString(R.string.pool_member_active)) : ("🟢 " + getString(R.string.pool_member_idle))));
-            StringBuilder meta = new StringBuilder(dot);
-            if (st != null && st.weeklyPercentUsed >= 0) {
-                if (MergedPoolStore.isWeeklyExhausted(st, now)) {
-                    meta.append(" · ").append(getString(R.string.pool_member_weekly_done));
-                } else {
-                    int rem = Math.max(0, 100 - MergedPoolStore.effectiveWeeklyPercent(st, now));
-                    meta.append(" · ").append(getString(R.string.pool_member_weekly_rem_fmt, rem));
-                }
-                if (st.topupBalance > 0L) {
-                    meta.append(" · ").append(getString(R.string.pool_member_has_balance));
-                }
-            } else {
-                meta.append(" · ").append(getString(R.string.pool_member_uses_fmt, uses));
-            }
-            tvMeta.setText(meta.toString());
-            tvMeta.setTextColor(tier == MergedPoolStore.TIER_EXHAUSTED ? 0xFFF87171
-                    : (tier == MergedPoolStore.TIER_BALANCE_ONLY ? 0xFFF59E0B : textMuted));
-        }
-        tvMeta.setTextSize(10f);
-        tvMeta.setMaxLines(1);
-        tvMeta.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(tvMeta);
-        addDrawerProjects(info, m, tc, true);
-        row.addView(info);
+        populateAccountRow(row, tc, m, pool);
 
         if (cooled) {
             TextView btnUncool = new TextView(tc);
@@ -8718,10 +8703,7 @@ public class MainActivity extends AppCompatActivity {
             row.addView(btnUncool);
         }
 
-        int colorIcon = ContextCompat.getColor(tc, R.color.icon_primary);
-        row.addView(makeIconBtn(tc, R.drawable.ic_more, colorIcon, R.drawable.bg_rail_btn,
-                getString(R.string.cd_more_actions), v -> showMemberMenu(v, m.id)));
-
+        addAccountMenu(row, tc, m, true);
         row.setOnClickListener(v -> selectAccount(m.id, false));
         return row;
     }

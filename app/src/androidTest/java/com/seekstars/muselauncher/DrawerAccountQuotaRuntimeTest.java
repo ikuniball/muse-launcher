@@ -10,6 +10,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Locale;
 import static org.junit.Assert.*;
 
@@ -104,6 +106,38 @@ public class DrawerAccountQuotaRuntimeTest {
                 assertEquals(View.GONE, title.getChildAt(1).getVisibility());
                 assertEquals(c.getString(R.string.rail_quota_unknown, a.name), title.avatar.getContentDescription());
             }
+            return null;
+        });
+    }
+
+    @Test public void labelsReserveOverflowSpaceAndRecoverAfterResize() throws Exception {
+        AndroidTestSupport.onMain(() -> {
+            DrawerStyle ui = new DrawerStyle(chineseContext());
+            DrawerLabels labels = new DrawerLabels(ui);
+            AccountTags tags = new AccountTags("[]", Collections.emptyList());
+            labels.bind(Arrays.asList("常用", "办公", "编程", "会议", "测试"), tags, v -> {});
+            TextView count = (TextView) labels.getChildAt(3);
+            layout(labels, ui.dp(70));
+            assertEquals("+4", count.getText().toString());
+            assertTrue(count.getRight() <= labels.getWidth());
+            assertTrue(labels.getChildAt(0).getRight() < count.getLeft());
+            layout(labels, ui.dp(380));
+            assertEquals("+2", count.getText().toString());
+            assertEquals(View.VISIBLE, labels.getChildAt(2).getVisibility());
+            assertTrue(labels.isClickable());
+
+            labels.bind(Arrays.asList("A project name that will not fit in a narrow drawer", "Rise"),
+                    null, v -> {});
+            layout(labels, ui.dp(100));
+            assertTrue(labels.isClickable());
+            assertEquals("+1", count.getText().toString());
+            assertTrue(count.getRight() <= labels.getWidth());
+            labels.bind(Collections.singletonList("Aura"), null, v -> {});
+            layout(labels, ui.dp(200));
+            assertEquals(View.GONE, count.getVisibility());
+            assertFalse(labels.isClickable());
+            labels.bind(Collections.emptyList(), null, v -> {});
+            assertEquals(View.GONE, labels.getVisibility());
             return null;
         });
     }

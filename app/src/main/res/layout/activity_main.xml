@@ -690,7 +690,7 @@
         <!-- ======= 抽屉（展开态账号列表） ======= -->
         <LinearLayout
             android:id="@+id/drawerContent"
-            android:layout_width="274dp"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_gravity="start"
             android:background="@color/drawer_bg"
@@ -703,7 +703,7 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingLeft="14dp"
-                android:paddingRight="14dp"
+                android:paddingRight="7dp"
                 android:paddingTop="16dp"
                 android:paddingBottom="4dp">
 
@@ -715,8 +715,15 @@
 
                     <TextView
                         android:id="@+id/drawerTitle"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:autoSizeTextType="uniform"
+                        android:autoSizeMinTextSize="13sp"
+                        android:autoSizeMaxTextSize="16.5sp"
+                        android:autoSizeStepGranularity="0.5sp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
                         android:text="@string/drawer_title"
                         android:textColor="@color/text_primary"
                         android:textSize="16.5sp"
@@ -728,14 +735,19 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
                         android:textColor="@color/text_muted"
-                        android:textSize="11.5sp" />
+                        android:autoSizeTextType="uniform"
+                        android:autoSizeMinTextSize="9sp"
+                        android:autoSizeMaxTextSize="11sp"
+                        android:autoSizeStepGranularity="0.5sp"
+                        android:maxLines="1"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <ImageButton
                     android:id="@+id/btnDrawerThemeToggle"
                     android:layout_width="34dp"
                     android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="1dp"
                     android:background="@drawable/bg_rail_btn"
                     android:contentDescription="@string/cd_theme_to_light"
                     android:src="@drawable/ic_sun"
