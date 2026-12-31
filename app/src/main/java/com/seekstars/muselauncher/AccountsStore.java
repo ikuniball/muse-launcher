@@ -41,6 +41,10 @@ public class AccountsStore {
     private long nextId = 1;
     private long currentId = -1;
     private String loadedList;
+    private AccountTags tags;
+    private String loadedCatalog;
+
+    AccountTags tags() { return tags; }
     private String loadNotice;
     private boolean proxyDecryptFailed = false;
 
@@ -67,6 +71,7 @@ public class AccountsStore {
     /** 保留未变更账号的运行时状态，避免每次回前台都重建整个侧栏。 */
     synchronized boolean reloadIfChanged() {
         if (loadedList.equals(prefs.getString("list", "[]"))
+                && loadedCatalog.equals(prefs.getString("tag_catalog", "[]"))
                 && currentId == prefs.getLong("currentId", -1)
                 && nextId == prefs.getLong("nextId", 1)) return false;
         load();
@@ -112,6 +117,8 @@ public class AccountsStore {
         } else if (findById(currentId) == null) {
             currentId = accounts.get(0).id;
         }
+        loadedCatalog = prefs.getString("tag_catalog", "[]");
+        tags = new AccountTags(loadedCatalog, accounts);
         if (proxyDecryptFailed) loadNotice = "proxy-decrypt";
         if (needsMigration) saveMigrated();
     }
@@ -175,9 +182,12 @@ public class AccountsStore {
 
     public synchronized boolean save() {
         try {
+            tags.include(accounts);
             String json = toPersistedJson(accounts);
-            if (json == null) return false;
+            if (json == null) { load(); return false; }
             Map<String, Object> vals = new HashMap<>();
+            String catalog = tags.encode();
+            vals.put("tag_catalog", catalog);
             String prevList = prefs.getString("list", null);
             if (prevList != null) vals.put("list_prev", prevList);
             vals.put("list", json);
@@ -185,6 +195,7 @@ public class AccountsStore {
             vals.put("currentId", currentId);
             if (prefs.commitAll(vals)) {
                 loadedList = json;
+                loadedCatalog = catalog;
                 return true;
             }
         } catch (Exception ignored) {

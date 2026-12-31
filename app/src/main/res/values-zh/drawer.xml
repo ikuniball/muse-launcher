@@ -1,0 +1,21 @@
+<resources>
+    <string name="tags_edit">编辑标签</string>
+    <string name="tags_account">编辑账号标签</string>
+    <string name="tags_manage">标签管理</string>
+    <string name="tags_new">新建标签</string>
+    <string name="tags_empty">还没有标签</string>
+    <string name="tags_batch">关联账号</string>
+    <string name="tags_count">%d 个账号</string>
+    <string name="tags_total">全部标签（%d）</string>
+    <string name="tags_hint">标签名称，最多 8 个字</string>
+    <string name="tags_invalid">请输入 1 至 8 个字，不含逗号</string>
+    <string name="tags_duplicate">标签名称已存在</string>
+    <string name="tags_color">标签颜色</string>
+    <string name="tags_delete">删除标签</string>
+    <string name="tags_impact">修改将同步到关联的 %d 个账号。</string>
+    <string name="tags_confirm">删除「%1$s」后，%2$d 个账号会移除该标签。账号、分组和聊天都会保留。</string>
+    <string name="tags_select_all">全选</string>
+    <string name="tags_save">保存</string>
+    <string name="tags_done">完成</string>
+    <string name="tags_close">关闭</string>
+</resources>

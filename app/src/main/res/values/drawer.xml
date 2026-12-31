@@ -1,0 +1,21 @@
+<resources>
+    <string name="tags_edit">Edit tags</string>
+    <string name="tags_account">Account tags</string>
+    <string name="tags_manage">Manage tags</string>
+    <string name="tags_new">New tag</string>
+    <string name="tags_empty">No tags yet</string>
+    <string name="tags_batch">Linked accounts</string>
+    <string name="tags_count">%d accounts</string>
+    <string name="tags_total">All tags (%d)</string>
+    <string name="tags_hint">Tag name, up to 8 characters</string>
+    <string name="tags_invalid">Enter 1–8 characters without commas</string>
+    <string name="tags_duplicate">This tag already exists</string>
+    <string name="tags_color">Tag color</string>
+    <string name="tags_delete">Delete tag</string>
+    <string name="tags_impact">Changes will apply to %d linked accounts.</string>
+    <string name="tags_confirm">Remove “%1$s” from %2$d accounts? Accounts, groups and chats will be kept.</string>
+    <string name="tags_select_all">Select all</string>
+    <string name="tags_save">Save</string>
+    <string name="tags_done">Done</string>
+    <string name="tags_close">Close</string>
+</resources>

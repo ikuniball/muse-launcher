@@ -175,6 +175,20 @@ public class AccountConfigActivity extends AppCompatActivity {
             nameInput.setText(account.name);
             proxyInput.setText(account.proxy);
             tagsInput.setText(TextUtils.join(", ", account.tags));
+            tagsInput.setHint(R.string.tags_edit);
+            tagsInput.setFocusable(false);
+            tagsInput.setSingleLine(false);
+            tagsInput.setMaxLines(Integer.MAX_VALUE);
+            tagsInput.setOnClickListener(v -> {
+                java.util.Set<String> current = new java.util.LinkedHashSet<>();
+                for (String name : tagsInput.getText().toString().split("[,，]"))
+                    if (!name.trim().isEmpty()) current.add(name.trim());
+                new TagSheets(this, new DrawerStyle(this), store, () -> {})
+                        .pickAccount(account, current, selected -> {
+                            tagsInput.setText(TextUtils.join(", ", selected));
+                            return true;
+                        });
+            });
         }
         if (savedInstanceState != null) {
             pendingPng = savedInstanceState.getByteArray("avatar_png");
@@ -419,7 +433,13 @@ public class AccountConfigActivity extends AppCompatActivity {
         List<String> tags = new ArrayList<>();
         for (String t : tagsInput.getText().toString().split("[,，]")) {
             String tag = t.trim();
-            if (!tag.isEmpty()) tags.add(tag.length() > 8 ? tag.substring(0, 8) : tag);
+            if (tag.isEmpty()) continue;
+            if (!isPoolMode && !AccountTags.valid(tag) && !account.tags.contains(tag)) {
+                tagsInput.setError(getString(R.string.tags_invalid));
+                return false;
+            }
+            tags.add(isPoolMode && tag.codePointCount(0, tag.length()) > 8
+                    ? tag.substring(0, tag.offsetByCodePoints(0, 8)) : tag);
         }
         String proxy = proxyInput.getText().toString().trim();
         String avatar = AvatarTile.normalize(avatarInput.getText().toString());

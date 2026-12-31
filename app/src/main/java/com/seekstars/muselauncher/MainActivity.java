@@ -5108,6 +5108,10 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private TagSheets tagSheets() {
+        return new TagSheets(this, new DrawerStyle(themedContext()), store, this::renderAccounts);
+    }
+
     private String query() {
         return searchInput != null ? searchInput.getText().toString().trim() : "";
     }
@@ -5781,6 +5785,8 @@ public class MainActivity extends AppCompatActivity {
         List<OverflowMenuItem> items = new ArrayList<>();
         items.add(new OverflowMenuItem(getString(R.string.cd_config), null, false, false, false,
                 () -> openConfig(id)));
+        items.add(new OverflowMenuItem(getString(R.string.tags_edit), null, false, false, false,
+                () -> tagSheets().editAccount(id)));
         addConnectionActions(items, id);
         showOverflowMenuPopup(anchor, items);
     }
@@ -5790,6 +5796,8 @@ public class MainActivity extends AppCompatActivity {
         List<OverflowMenuItem> items = new ArrayList<>();
         items.add(new OverflowMenuItem(getString(R.string.cd_config), null, false, false, false,
                 () -> openConfig(a.id)));
+        items.add(new OverflowMenuItem(getString(R.string.tags_edit), null, false, false, false,
+                () -> tagSheets().editAccount(a.id)));
         addConnectionActions(items, a.id);
         items.add(new OverflowMenuItem(getString(R.string.cd_rename), null, false, false, false, () -> {
             editId = a.id;
