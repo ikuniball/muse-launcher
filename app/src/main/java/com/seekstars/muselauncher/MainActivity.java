@@ -143,8 +143,6 @@ public class MainActivity extends AppCompatActivity {
     private static final long MIN_SPLASH_MS = 500;
     private static final long SPLASH_TIMEOUT_MS = 8000;
     private static final long POPUP_BRIDGE_TIMEOUT_MS = 15000;
-    /** muse.ai 登录会话 cookie（httpOnly）。匿名访问只会落下 hatch_native_auth_* 等流程 cookie。 */
-    private static final String AUTH_COOKIE_MARKER = "hatch_sess=";
 
     private AccountsStore store;
     private ProfileStore profileStore;
@@ -683,6 +681,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onDrawerOpened(@NonNull View drawerView) {
                 if (drawerView == drawerContent) {
+                    refreshLogged(true);
                     refreshDrawerQuotas();
                     readCurrentSpaceProjects();
                 }
@@ -2081,6 +2080,7 @@ public class MainActivity extends AppCompatActivity {
             public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
                 super.doUpdateVisitedHistory(view, url, isReload);
                 rememberChat(a.id, url);
+                if (ChatPage.loginPage(url) || !a.logged) refreshLogged(true);
                 onWebViewPoolUrlChanged(a.id, url);
                 if (a.id == store.getCurrentId()) {
                     updatePageControls();
@@ -4744,7 +4744,9 @@ public class MainActivity extends AppCompatActivity {
                 // 只认 muse.ai 的登录会话 cookie hatch_sess。
                 String cookies = p != null
                         ? p.getCookieManager().getCookie("https://muse.ai/") : null;
-                boolean logged = cookies != null && cookies.contains(AUTH_COOKIE_MARKER);
+                WebView page = webViews.snapshot().get(a.id);
+                boolean logged = ChatPage.hasSession(cookies)
+                        && (page == null || !ChatPage.loginPage(page.getUrl()));
                 if (!logged) {
                     drawerQuotaCache.forget(a.id);
                     spaceProjects.forget(a.id);
