@@ -98,6 +98,33 @@ public class MusePageRuntimeTest {
         assertEquals("\"draft\"", eval("document.querySelector('textarea').value"));
     }
 
+    @Test public void spaceStopsAtBottomNavigationAndRestoresWhenItCloses() throws Exception {
+        AndroidTestSupport.onMain(() -> { AndroidTestSupport.layout(page, 1080, 2400); return null; });
+        eval("""
+                document.body.insertAdjacentHTML('beforeend', `
+                  <style>iframe {position:absolute;left:0;top:60px;width:100%;height:calc(100% - 60px);border:0}</style>
+                  <iframe id="backup" src="https://muse.ai/fixture" srcdoc="hidden" style="pointer-events:none"></iframe>
+                  <iframe id="space" srcdoc="local"></iframe>
+                  <nav style="position:fixed;bottom:0;left:0;width:100%;height:52px"></nav>`);
+                window.bar = document.querySelector('nav');
+                window.spaceFrame = document.getElementById('space');
+                window.overlap = () => Math.round(spaceFrame.getBoundingClientRect().top
+                    + spaceFrame.contentWindow.innerHeight - bar.getBoundingClientRect().top);
+                // 内嵌视口按整数 CSS 像素返回，向上取整留白最多多出一像素。
+                window.fits = () => overlap() <= 0 && overlap() >= -1;
+                """);
+        assertEquals("52", eval("overlap()"));
+        eval(SpaceViewport.SCRIPT);
+        assertEquals("true", eval("fits()"));
+        assertEquals("true", eval("document.getElementById('backup').style.paddingBottom === ''"));
+        eval("bar.style.height='70px'");
+        eval(SpaceViewport.SCRIPT);
+        assertEquals("true", eval("fits()"));
+        eval("bar.remove()");
+        eval(SpaceViewport.SCRIPT);
+        assertEquals("true", eval("spaceFrame.style.paddingBottom === '' && spaceFrame.style.boxSizing === ''"));
+    }
+
     @Test public void navigationSubsetDoesNotEraseLibraryOrJoinSearchTerms() throws Exception {
         Context c = AndroidTestSupport.targetContext();
         MuseSpaceProjects projects = new MuseSpaceProjects(c.getSharedPreferences("test_space", Context.MODE_PRIVATE));

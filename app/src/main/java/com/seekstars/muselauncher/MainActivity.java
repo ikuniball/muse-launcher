@@ -2100,6 +2100,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (MuseUrlHelper.isMusePage(url)) {
                     view.evaluateJavascript(ThemeCookieHelper.buildDomThemeSyncScript(darkTheme), null);
+                    view.evaluateJavascript(SpaceViewport.SCRIPT, null);
                     int approvalLevel = effectiveApprovalLevel();
                     if (approvalLevel > AutoApproveHelper.LEVEL_OFF) {
                         view.evaluateJavascript(AutoApproveHelper.buildSyncScript(approvalLevel), null);
