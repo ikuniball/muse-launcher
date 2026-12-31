@@ -1,12 +1,19 @@
 <resources>
+    <string name="tags_label">Tags</string>
     <string name="tags_edit">Edit tags</string>
     <string name="tags_account">Account tags</string>
     <string name="tags_manage">Manage tags</string>
+    <string name="tags_filter">Filter by tag</string>
+    <string name="tags_any">Match any</string>
+    <string name="tags_all">Match all</string>
+    <string name="tags_none">Untagged</string>
     <string name="tags_new">New tag</string>
     <string name="tags_empty">No tags yet</string>
     <string name="tags_batch">Linked accounts</string>
     <string name="tags_count">%d accounts</string>
     <string name="tags_total">All tags (%d)</string>
+    <string name="tags_view">Show %d accounts</string>
+    <string name="tags_summary">%1$d/%2$d accounts · %3$s</string>
     <string name="tags_hint">Tag name, up to 8 characters</string>
     <string name="tags_invalid">Enter 1–8 characters without commas</string>
     <string name="tags_duplicate">This tag already exists</string>
@@ -18,4 +25,5 @@
     <string name="tags_save">Save</string>
     <string name="tags_done">Done</string>
     <string name="tags_close">Close</string>
+    <string name="tags_search">Search results</string>
 </resources>

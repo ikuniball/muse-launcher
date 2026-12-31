@@ -36,6 +36,21 @@ public class AccountTagsTest {
         assertEquals(2, store.all().size());
     }
 
+    @Test public void matchModes() {
+        AccountTags.Filter f = new AccountTags.Filter();
+        assertTrue(f.matches(Collections.emptyList()));
+        f.selected.addAll(Arrays.asList("A", "B"));
+        assertTrue(f.matches(Collections.singletonList("A")));
+        assertFalse(f.matches(Collections.singletonList("AB")));
+        f.all = true;
+        assertFalse(f.matches(Collections.singletonList("A")));
+        assertTrue(f.matches(Arrays.asList("A", "B", "C")));
+        f.clear();
+        f.untagged = true;
+        assertFalse(f.matches(Collections.singletonList("A")));
+        assertTrue(f.matches(Collections.emptyList()));
+    }
+
     @Test public void failedCommitRollsBackCatalogAndMembership() {
         AccountsStoreTest.FakeKv kv = new AccountsStoreTest.FakeKv() {
             @Override public boolean commitAll(java.util.Map<String,Object> changes) {

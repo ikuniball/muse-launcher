@@ -1,12 +1,19 @@
 <resources>
+    <string name="tags_label">标签</string>
     <string name="tags_edit">编辑标签</string>
     <string name="tags_account">编辑账号标签</string>
     <string name="tags_manage">标签管理</string>
+    <string name="tags_filter">按标签筛选</string>
+    <string name="tags_any">匹配任一</string>
+    <string name="tags_all">同时满足</string>
+    <string name="tags_none">未打标签</string>
     <string name="tags_new">新建标签</string>
     <string name="tags_empty">还没有标签</string>
     <string name="tags_batch">关联账号</string>
     <string name="tags_count">%d 个账号</string>
     <string name="tags_total">全部标签（%d）</string>
+    <string name="tags_view">查看 %d 个账号</string>
+    <string name="tags_summary">%1$d/%2$d 个账号 · %3$s</string>
     <string name="tags_hint">标签名称，最多 8 个字</string>
     <string name="tags_invalid">请输入 1 至 8 个字，不含逗号</string>
     <string name="tags_duplicate">标签名称已存在</string>
@@ -18,4 +25,5 @@
     <string name="tags_save">保存</string>
     <string name="tags_done">完成</string>
     <string name="tags_close">关闭</string>
+    <string name="tags_search">在结果中搜索</string>
 </resources>

@@ -183,7 +183,7 @@ public class AccountConfigActivity extends AppCompatActivity {
                 java.util.Set<String> current = new java.util.LinkedHashSet<>();
                 for (String name : tagsInput.getText().toString().split("[,，]"))
                     if (!name.trim().isEmpty()) current.add(name.trim());
-                new TagSheets(this, new DrawerStyle(this), store, () -> {})
+                new TagSheets(this, new DrawerStyle(this), store, new AccountTags.Filter(), () -> {})
                         .pickAccount(account, current, selected -> {
                             tagsInput.setText(TextUtils.join(", ", selected));
                             return true;

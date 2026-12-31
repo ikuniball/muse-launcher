@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.ToIntFunction;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -21,12 +22,15 @@ final class TagSheets {
     private final Activity host;
     private final DrawerStyle ui;
     private final AccountsStore store;
+    private final AccountTags.Filter filter;
     private final Runnable refresh;
+    private final AccountTags.Filter draft = new AccountTags.Filter();
 
-    TagSheets(Activity host, DrawerStyle ui, AccountsStore store, Runnable refresh) {
+    TagSheets(Activity host, DrawerStyle ui, AccountsStore store, AccountTags.Filter filter, Runnable refresh) {
         this.host = host;
         this.ui = ui;
         this.store = store;
+        this.filter = filter;
         this.refresh = refresh;
     }
 
@@ -72,6 +76,58 @@ final class TagSheets {
         if (i == 0) grid.addView(ui.label(str(R.string.tags_empty), 13, ui.sub, false));
     }
 
+    void filter(ToIntFunction<AccountTags.Filter> count) {
+        draft.set(filter);
+        DrawerSheet sheet = new DrawerSheet(host, ui, R.string.tags_filter);
+        LinearLayout modes = ui.row(), grid = ui.column();
+        sheet.body.addView(modes);
+        sheet.body.addView(grid);
+        TextView untagged = sheet.action("", ui.ink, () -> {});
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        lp.topMargin = ui.dp(10);
+        sheet.body.addView(untagged, lp);
+        TextView any = sheet.action(str(R.string.tags_any), ui.ink, () -> {});
+        TextView all = sheet.action(str(R.string.tags_all), ui.ink, () -> {});
+        modes.addView(any, ui.weight());
+        LinearLayout.LayoutParams right = ui.weight();
+        right.leftMargin = ui.dp(6);
+        modes.addView(all, right);
+        TextView clear = sheet.button(R.string.shared_btn_clear, false, draft::clear);
+        TextView apply = sheet.button(R.string.tags_save, true, () -> {
+            filter.set(draft);
+            sheet.dialog.dismiss();
+            refresh.run();
+        });
+        Runnable draw = new Runnable() {
+            @Override public void run() {
+                draft.selected.retainAll(store.tags().names());
+                choice(any, !draft.all);
+                choice(all, draft.all);
+                tagGrid(sheet, grid, draft.selected, true, name -> {
+                    draft.untagged = false;
+                    if (!draft.selected.add(name)) draft.selected.remove(name);
+                    run();
+                });
+                int empty = 0;
+                for (Account a : store.all()) if (a.tags.isEmpty()) empty++;
+                untagged.setText(str(R.string.tags_none) + "  " + empty);
+                choice(untagged, draft.untagged);
+                apply.setText(str(R.string.tags_view, count.applyAsInt(draft)));
+            }
+        };
+        any.setOnClickListener(v -> { draft.all = false; draw.run(); });
+        all.setOnClickListener(v -> { draft.all = true; draw.run(); });
+        untagged.setOnClickListener(v -> {
+            draft.selected.clear();
+            draft.untagged = !draft.untagged;
+            draw.run();
+        });
+        clear.setOnClickListener(v -> { draft.clear(); draw.run(); });
+        sheet.header.addView(sheet.action(str(R.string.tags_manage), ui.blue, () -> manage(draw)), 1);
+        draw.run();
+        sheet.show();
+    }
+
     void editAccount(long id) {
         Account a = store.findById(id);
         if (a == null) return;
@@ -99,7 +155,6 @@ final class TagSheets {
                 });
             }
         };
-        sheet.header.addView(sheet.action(str(R.string.tags_manage), ui.blue, () -> manage(draw)), 1);
         draw.run();
         sheet.body.addView(sheet.action("＋ " + str(R.string.tags_new), ui.blue,
                 () -> editor(null, name -> { picked.add(name); draw.run(); })));
@@ -237,6 +292,8 @@ final class TagSheets {
                 name.setError(str(R.string.tags_duplicate));
                 return;
             }
+            if (old != null && filter.selected.remove(old)) filter.selected.add(value);
+            if (old != null && draft.selected.remove(old)) draft.selected.add(value);
             if (save()) { sheet.dialog.dismiss(); done.accept(value); }
         });
         sheet.show();

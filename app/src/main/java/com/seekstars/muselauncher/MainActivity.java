@@ -165,6 +165,7 @@ public class MainActivity extends AppCompatActivity {
     private ChatQuotaBadge chatQuotaBadge;
     private WeeklyQuotaCache drawerQuotaCache;
     private MuseSpaceProjects spaceProjects;
+    private final AccountTags.Filter tagFilter = new AccountTags.Filter();
     private final Map<Long, TextView> drawerProjectLabels = new HashMap<>();
     private final Runnable readSpaceProjects = this::readCurrentSpaceProjects;
     private final List<DrawerAccountQuota> drawerQuotaRows = new ArrayList<>();
@@ -620,6 +621,12 @@ public class MainActivity extends AppCompatActivity {
         }
 
         btnRailExpand.setOnClickListener(v -> drawerLayout.openDrawer(drawerContent));
+        findViewById(R.id.filterTags).setOnClickListener(v -> tagSheets().filter(
+                filter -> countMatchingAccounts(query(), filter)));
+        findViewById(R.id.filterClear).setOnClickListener(v -> {
+            tagFilter.clear();
+            renderAccounts();
+        });
         btnCollapse.setOnClickListener(v -> drawerLayout.closeDrawer(drawerContent));
         btnThemeToggle.setOnClickListener(v -> setDarkTheme(!darkTheme, true));
         btnDrawerThemeToggle.setOnClickListener(v -> setDarkTheme(!darkTheme, true));
@@ -1844,8 +1851,19 @@ public class MainActivity extends AppCompatActivity {
         renderTaskBoard();
         renderSharedSpace(false);
         refreshUpdateCardUi();
-
+        applyAccountDrawerTheme(new DrawerStyle(tc));
         renderAccounts();
+    }
+
+    private void applyAccountDrawerTheme(DrawerStyle ui) {
+        TextView tags = findViewById(R.id.filterTags);
+        tags.setTextColor(ui.blue);
+        tags.setCompoundDrawablePadding(dp(3));
+        tags.setCompoundDrawables(ui.icon(R.drawable.ic_drawer_tag, ui.blue, 15), null,
+                ui.icon(R.drawable.ic_drawer_down, ui.blue, 12), null);
+        findViewById(R.id.tagDivider).setBackgroundColor(ui.edge);
+        ((TextView) findViewById(R.id.filterClear)).setTextColor(ui.blue);
+        ((TextView) findViewById(R.id.filterSummaryText)).setTextColor(ui.sub);
     }
 
     private void syncThemeCookie(long accountId) {
@@ -4788,12 +4806,13 @@ public class MainActivity extends AppCompatActivity {
         railAvatars.removeAllViews();
         accountList.removeAllViews();
         String q = query();
+        tagFilter.selected.retainAll(store.tags().names());
         int[] shownRef = new int[]{0};
         Set<Long> pooledIds = renderMergedPoolsInSidebar(tc, q, shownRef);
         int shown = shownRef[0];
         for (Account a : store.all()) {
             if (pooledIds.contains(a.id)) continue;
-            if (!matches(a, q)) continue;
+            if (!tagFilter.matches(a.tags) || !matches(a, q)) continue;
             shown++;
             railAvatars.addView(makeRailAvatar(tc, a, null));
             accountList.addView(makeDrawerRow(tc, a));
@@ -4807,7 +4826,19 @@ public class MainActivity extends AppCompatActivity {
         emptySub.setText(standby ? R.string.standby_sub : R.string.empty_sub);
         ((TextView) findViewById(R.id.btnEmptyAdd)).setText(standby ? R.string.standby_pick_btn : R.string.empty_add);
         emptyState.setVisibility(empty || standby ? View.VISIBLE : View.GONE);
-        drawerEmpty.setVisibility(!q.isEmpty() && shown == 0 ? View.VISIBLE : View.GONE);
+        boolean filtering = tagFilter.active();
+        drawerEmpty.setVisibility((filtering || !q.isEmpty()) && shown == 0 ? View.VISIBLE : View.GONE);
+        searchInput.setHint(filtering ? R.string.tags_search : R.string.search_hint);
+        TextView trigger = findViewById(R.id.filterTags);
+        trigger.setText(getString(R.string.tags_label) + (filtering
+                ? " " + (tagFilter.untagged ? 1 : tagFilter.selected.size()) : ""));
+        findViewById(R.id.filterSummary).setVisibility(filtering ? View.VISIBLE : View.GONE);
+        if (filtering) {
+            String names = tagFilter.untagged ? getString(R.string.tags_none)
+                    : TextUtils.join(tagFilter.all ? " + " : " / ", tagFilter.selected);
+            ((TextView) findViewById(R.id.filterSummaryText)).setText(
+                    getString(R.string.tags_summary, shown, store.all().size(), names));
+        }
         updatePageControls();
     }
 
@@ -5109,7 +5140,26 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private TagSheets tagSheets() {
-        return new TagSheets(this, new DrawerStyle(themedContext()), store, this::renderAccounts);
+        return new TagSheets(this, new DrawerStyle(themedContext()), store, tagFilter, this::renderAccounts);
+    }
+
+    private boolean matchesGroup(MergedPoolStore.MergedAccountPool pool, String q) {
+        String key = q.toLowerCase(Locale.ROOT);
+        if (pool.name.toLowerCase(Locale.ROOT).contains(key)) return true;
+        for (String name : pool.tags) if (name.toLowerCase(Locale.ROOT).contains(key)) return true;
+        return false;
+    }
+
+    private int countMatchingAccounts(String q, AccountTags.Filter filter) {
+        Set<Long> inMatchingGroups = new HashSet<>();
+        if (!q.isEmpty() && mergedPools != null) {
+            for (MergedPoolStore.MergedAccountPool pool : mergedPools.listPools())
+                if (matchesGroup(pool, q)) inMatchingGroups.addAll(pool.memberAccountIds);
+        }
+        int n = 0;
+        for (Account a : store.all())
+            if (filter.matches(a.tags) && (inMatchingGroups.contains(a.id) || matches(a, q))) n++;
+        return n;
     }
 
     private String query() {
@@ -5467,6 +5517,7 @@ public class MainActivity extends AppCompatActivity {
         // 长按拖动排序（拖动框架不可用或取消时弹出上移/下移菜单兜底）
         row.setTag(a.id);
         row.setOnLongClickListener(v -> {
+            if (tagFilter.active() || !query().isEmpty()) return false;
             ClipData clip = ClipData.newPlainText("muse-account", String.valueOf(a.id));
             draggingAccountId = a.id;
             dragDropHandled = false;
@@ -8240,35 +8291,20 @@ public class MainActivity extends AppCompatActivity {
             if (members.isEmpty()) continue;
             for (Account m : members) pooledIds.add(m.id);
 
-            boolean matchesPool = q.isEmpty() || pool.name.toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT));
-            if (!matchesPool && pool.tags != null) {
-                String ql = q.toLowerCase(Locale.ROOT);
-                for (String tg : pool.tags) {
-                    if (tg != null && tg.toLowerCase(Locale.ROOT).contains(ql)) {
-                        matchesPool = true;
-                        break;
-                    }
-                }
-            }
-            if (!matchesPool) {
-                for (Account m : members) {
-                    if (matches(m, q)) {
-                        matchesPool = true;
-                        break;
-                    }
-                }
-            }
-            if (!matchesPool) continue;
-
-            shownRef[0]++;
-            boolean expanded = !q.isEmpty() || !collapsedPoolIds.contains(pool.id);
+            boolean groupHit = matchesGroup(pool, q);
+            List<Account> visible = new ArrayList<>();
+            for (Account m : members)
+                if (tagFilter.matches(m.tags) && (groupHit || matches(m, q))) visible.add(m);
+            if (visible.isEmpty()) continue;
+            shownRef[0] += visible.size();
+            boolean expanded = !q.isEmpty() || tagFilter.active() || !collapsedPoolIds.contains(pool.id);
             railAvatars.addView(makeRailPoolTile(tc, pool, members, expanded));
             if (expanded) {
-                for (Account member : members) {
+                for (Account member : visible) {
                     railAvatars.addView(makeRailAvatar(tc, member, pool));
                 }
             }
-            accountList.addView(makeDrawerPoolCard(tc, pool, members, expanded));
+            accountList.addView(makeDrawerPoolCard(tc, pool, members, visible, expanded));
         }
         return pooledIds;
     }
@@ -8365,7 +8401,8 @@ public class MainActivity extends AppCompatActivity {
         return wrap;
     }
 
-    private View makeDrawerPoolCard(Context tc, MergedPoolStore.MergedAccountPool pool, List<Account> members, boolean expanded) {
+    private View makeDrawerPoolCard(Context tc, MergedPoolStore.MergedAccountPool pool,
+                                    List<Account> members, List<Account> visible, boolean expanded) {
         long now = System.currentTimeMillis();
         long curId = store.getCurrentId();
         boolean isActive = false;
@@ -8538,7 +8575,7 @@ public class MainActivity extends AppCompatActivity {
             slp.topMargin = dp(4);
             subWrap.setLayoutParams(slp);
 
-            for (Account m : members) {
+            for (Account m : visible) {
                 subWrap.addView(makeExpandedPoolMemberRow(tc, pool, m, curId, now, textPrimary, textMuted));
             }
 

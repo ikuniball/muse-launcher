@@ -4,6 +4,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -94,6 +95,24 @@ final class AccountTags {
         for (Account a : accounts) {
             if (!ids.contains(a.id)) a.tags.remove(name);
             else if (!a.tags.contains(name)) a.tags.add(name);
+        }
+    }
+
+    static final class Filter {
+        final Set<String> selected = new LinkedHashSet<>();
+        boolean all, untagged;
+        boolean active() { return untagged || !selected.isEmpty(); }
+        void clear() { selected.clear(); untagged = false; }
+        boolean matches(Collection<String> tags) {
+            if (untagged) return tags.isEmpty();
+            if (selected.isEmpty()) return true;
+            return all ? tags.containsAll(selected) : !java.util.Collections.disjoint(tags, selected);
+        }
+        void set(Filter other) {
+            clear();
+            all = other.all;
+            untagged = other.untagged;
+            selected.addAll(other.selected);
         }
     }
 }
